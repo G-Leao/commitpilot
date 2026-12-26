@@ -15,20 +15,23 @@ describe("hooks", () => {
   let repo: TempRepo;
   afterEach(() => repo.cleanup());
 
+  // Some environments set a global core.hooksPath; pass the dir explicitly.
+  const hooksDir = () => join(repo.dir, ".git", "hooks");
+
   it("installs, reports and uninstalls its own hooks", async () => {
     repo = createTempRepo();
     const { git, root } = await openRepository(repo.dir);
-    const result = await installHooks(git, root);
+    const result = await installHooks(git, root, { hooksDir: hooksDir() });
     expect(result.installed).toEqual(["prepare-commit-msg", "commit-msg"]);
     expect(result.skipped).toHaveLength(0);
 
-    const statuses = await hookStatus(git, root);
+    const statuses = await hookStatus(git, root, { hooksDir: hooksDir() });
     expect(statuses.every((s) => s.installed)).toBe(true);
     const script = readFileSync(join(result.hooksDir, "commit-msg"), "utf8");
     expect(script).toContain(HOOK_MARKER);
     expect(script).toContain("commitpilot lint --file");
 
-    const { removed } = await uninstallHooks(git, root);
+    const { removed } = await uninstallHooks(git, root, { hooksDir: hooksDir() });
     expect(removed).toHaveLength(2);
     expect(existsSync(join(result.hooksDir, "commit-msg"))).toBe(false);
   });
@@ -36,16 +39,16 @@ describe("hooks", () => {
   it("never overwrites or removes a foreign hook", async () => {
     repo = createTempRepo();
     const { git, root } = await openRepository(repo.dir);
-    const first = await installHooks(git, root);
+    const first = await installHooks(git, root, { hooksDir: hooksDir() });
     const foreignPath = join(first.hooksDir, "commit-msg");
     writeFileSync(foreignPath, "#!/bin/sh\necho mine\n");
 
-    const second = await installHooks(git, root);
+    const second = await installHooks(git, root, { hooksDir: hooksDir() });
     expect(second.installed).toEqual(["prepare-commit-msg"]);
     expect(second.skipped.map((s) => s.name)).toEqual(["commit-msg"]);
     expect(readFileSync(foreignPath, "utf8")).toContain("echo mine");
 
-    const { removed, kept } = await uninstallHooks(git, root);
+    const { removed, kept } = await uninstallHooks(git, root, { hooksDir: hooksDir() });
     expect(removed).toEqual(["prepare-commit-msg"]);
     expect(kept).toEqual(["commit-msg"]);
     expect(existsSync(foreignPath)).toBe(true);

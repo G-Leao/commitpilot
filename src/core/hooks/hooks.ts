@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import type { SimpleGit } from "simple-git";
 
@@ -45,8 +45,17 @@ export async function resolveHooksDir(git: SimpleGit, root: string): Promise<str
   return join(absoluteGitDir, "hooks");
 }
 
-export async function hookStatus(git: SimpleGit, root: string): Promise<HookStatus[]> {
-  const dir = await resolveHooksDir(git, root);
+export interface HookOptions {
+  /** Explicit hooks directory, overriding core.hooksPath resolution. */
+  hooksDir?: string;
+}
+
+export async function hookStatus(
+  git: SimpleGit,
+  root: string,
+  options: HookOptions = {},
+): Promise<HookStatus[]> {
+  const dir = options.hooksDir ?? (await resolveHooksDir(git, root));
   return HOOK_NAMES.map((name) => {
     const path = join(dir, name);
     if (!existsSync(path)) return { name, path, installed: false, foreign: false };
@@ -64,11 +73,19 @@ export async function hookStatus(git: SimpleGit, root: string): Promise<HookStat
 export async function installHooks(
   git: SimpleGit,
   root: string,
+  options: HookOptions = {},
 ): Promise<HookInstallResult> {
-  const hooksDir = await resolveHooksDir(git, root);
+  const hooksDir = options.hooksDir ?? (await resolveHooksDir(git, root));
+  try {
+    mkdirSync(hooksDir, { recursive: true });
+  } catch {
+    throw new Error(
+      `Hooks directory is not writable: ${hooksDir}. Check core.hooksPath (git config --get core.hooksPath).`,
+    );
+  }
   const installed: HookName[] = [];
   const skipped: HookInstallResult["skipped"] = [];
-  for (const status of await hookStatus(git, root)) {
+  for (const status of await hookStatus(git, root, { hooksDir })) {
     if (status.foreign) {
       skipped.push({
         name: status.name,
@@ -91,10 +108,11 @@ export async function installHooks(
 export async function uninstallHooks(
   git: SimpleGit,
   root: string,
+  options: HookOptions = {},
 ): Promise<{ removed: HookName[]; kept: HookName[] }> {
   const removed: HookName[] = [];
   const kept: HookName[] = [];
-  for (const status of await hookStatus(git, root)) {
+  for (const status of await hookStatus(git, root, options)) {
     if (status.installed) {
       rmSync(status.path, { force: true });
       removed.push(status.name);

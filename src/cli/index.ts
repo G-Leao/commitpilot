@@ -246,9 +246,10 @@ const hook = program
 hook
   .command("install")
   .description("Install CommitPilot hooks (never overwrites foreign hooks)")
-  .action(async () => {
+  .option("--dir <path>", "hooks directory (default: core.hooksPath or .git/hooks)")
+  .action(async (opts: { dir?: string }) => {
     const { git, root } = await openRepository();
-    const result = await installHooks(git, root);
+    const result = await installHooks(git, root, { hooksDir: opts.dir });
     for (const name of result.installed) console.log(green(`Installed ${name}`));
     for (const skip of result.skipped)
       console.log(yellow(`Skipped ${skip.name}: ${skip.reason}`));
@@ -258,9 +259,10 @@ hook
 hook
   .command("uninstall")
   .description("Remove hooks CommitPilot installed (foreign hooks stay)")
-  .action(async () => {
+  .option("--dir <path>", "hooks directory (default: core.hooksPath or .git/hooks)")
+  .action(async (opts: { dir?: string }) => {
     const { git, root } = await openRepository();
-    const { removed, kept } = await uninstallHooks(git, root);
+    const { removed, kept } = await uninstallHooks(git, root, { hooksDir: opts.dir });
     for (const name of removed) console.log(green(`Removed ${name}`));
     for (const name of kept) console.log(yellow(`Kept foreign hook ${name}`));
     if (removed.length === 0 && kept.length === 0)
@@ -270,10 +272,11 @@ hook
 hook
   .command("status")
   .description("Show hook installation status")
+  .option("--dir <path>", "hooks directory (default: core.hooksPath or .git/hooks)")
   .option("--json", "machine-readable output")
-  .action(async (opts: { json?: boolean }) => {
+  .action(async (opts: { dir?: string; json?: boolean }) => {
     const { git, root } = await openRepository();
-    const statuses = await hookStatus(git, root);
+    const statuses = await hookStatus(git, root, { hooksDir: opts.dir });
     if (opts.json) printJson({ hooks: statuses });
     else
       for (const status of statuses)
