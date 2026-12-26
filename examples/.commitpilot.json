@@ -1,0 +1,1 @@
+{"ai":{"enabled":false,"provider":null,"timeoutMs":15000},"conventionalCommits":true,"defaultLanguage":"en","history":{"defaultLimit":50},"security":{"blockOnCritical":true,"enabled":true,"ignorePaths":["tests/fixtures/**"]}}

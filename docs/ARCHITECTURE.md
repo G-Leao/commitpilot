@@ -1,0 +1,51 @@
+# Architecture and Phase 1 decisions
+
+## Environment inspected
+
+- Node.js 24 / npm 10 / Git 2.43 on the development machine; the package
+  targets Node ≥ 20 for users.
+- No existing project files — greenfield, so nothing was overwritten.
+
+## MVP scope (Phase 1 + early core)
+
+Delivered: TypeScript project, Commander CLI (`scan`, `generate`, `commit`,
+`security`, `history`, `config`, `init`, `--version`, `--json`), repository
+detection, staged/unstaged/untracked analysis with renames, deletions,
+binary files and line counts, Zod-validated `.commitpilot.json`, Vitest
+suites over temporary repositories, README, MIT license and GitHub Actions
+CI. Basic deterministic versions of the generator, security scan and history
+report shipped early because the interactive workflow needs them.
+
+Deferred: AI providers (Phase 5), configurable security rules, semantic
+diff summaries, npm publishing.
+
+## Technical decisions
+
+1. **Git porcelain formats are the source of truth.** `status --porcelain=v1 -z`
+   plus `diff --numstat -z` handle renames, spaces and non-ASCII paths
+   correctly on all platforms. simple-git wraps execution; parsing is ours.
+2. **Deterministic before AI.** The generator infers type/scope from change
+   kinds and paths only. It cannot hallucinate features because it never
+   claims more than the file list supports.
+3. **Security scan is read-only and redacted.** It reads the staged diff,
+   reports rule/path/line and a redacted preview, and never modifies,
+   unstages or deletes anything.
+4. **No staging, no silent commits.** `commit` requires staged changes made
+   by the user and an explicit confirmation prompt.
+5. **Minimal dependencies.** Commander, simple-git and Zod at runtime.
+
+## Risks
+
+- Pattern-based secret detection misses novel formats and can flag fixtures.
+  Mitigation: configurable rules/allowlists in Phase 3; honest README.
+- Message quality from file names is limited for large mixed diffs.
+  Mitigation: Phase 2 summaries, optional AI in Phase 5 with local fallback.
+- Windows path handling. Mitigation: `-z` porcelain output, CI matrix
+  including Windows.
+- Large diffs. Mitigation: numstat instead of full diff except for the
+  security scan, which only reads the staged diff.
+
+## Implementation sequence
+
+Phase 1 foundation → Phase 2 core intelligence → Phase 3 security rules →
+Phase 4 history insights → Phase 5 optional AI → Phase 6 release.
