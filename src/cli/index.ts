@@ -3,16 +3,16 @@ import { Command } from "commander";
 import { createInterface } from "node:readline/promises";
 import { analyzeRepository, analyzeWithGit } from "../core/analyzer/analyze";
 import { openRepository } from "../core/git/repository";
-import { generateSuggestions, validateMessage } from "../core/generator/generate";
+import { validateMessage } from "../core/generator/generate";
 import { hasCritical, scanStaged } from "../core/security/scan";
 import { analyzeHistory } from "../core/history/history";
 import { initConfig, loadConfig } from "../config/load";
+import { suggestMessages } from "../ai/suggest";
 import {
   bold,
   formatAnalysis,
   formatFindings,
   formatHistory,
-  formatSuggestions,
   green,
   red,
   yellow,
@@ -75,18 +75,28 @@ program
   .description("Generate Conventional Commit message suggestions (staged first)")
   .option("--json", "machine-readable output")
   .option("--all", "consider all changes, not only staged")
-  .action(async (opts: { json?: boolean; all?: boolean }) => {
+  .option("--ai", "use the configured AI provider (falls back to local)")
+  .action(async (opts: { json?: boolean; all?: boolean; ai?: boolean }) => {
     const { git, root } = await openRepository();
     const analysis = await analyzeWithGit(git, root);
     const staged = analysis.changes.filter((c) => c.area === "staged");
     const basis = opts.all || staged.length === 0 ? analysis.changes : staged;
     const diffText = await git.raw(["diff", "--cached"]).catch(() => "");
-    const suggestions = generateSuggestions(basis, { branch: analysis.branch, diffText });
-    if (opts.json) printJson({ basis: basis.length, suggestions });
+    const config = loadConfig(root);
+    if (opts.ai) config.ai.enabled = true;
+    const result = await suggestMessages(basis, diffText, config, {
+      branch: analysis.branch,
+      diffText,
+    });
+    if (opts.json)
+      printJson({ basis: basis.length, source: result.source, suggestions: result.messages });
     else {
       if (staged.length === 0 && analysis.changes.length > 0)
         console.log(yellow("Nothing staged — suggestions based on all changes."));
-      console.log(formatSuggestions(suggestions));
+      console.log(bold("SUGGESTED COMMIT MESSAGES"));
+      result.messages.forEach((m, i) => console.log(`  ${i + 1}. ${green(m)}`));
+      if (result.source === "local" && opts.ai && result.fallbackReason)
+        console.log(yellow(`Local generator used: ${result.fallbackReason}.`));
     }
   });
 
@@ -186,11 +196,17 @@ program
     let message = opts.message;
     if (!message) {
       const diffText = await git.raw(["diff", "--cached"]).catch(() => "");
-      const suggestions = generateSuggestions(staged, { branch: analysis.branch, diffText });
-      console.log(`\n${formatSuggestions(suggestions)}`);
+      const result = await suggestMessages(staged, diffText, config, {
+        branch: analysis.branch,
+        diffText,
+      });
+      console.log(`\n${bold("SUGGESTED COMMIT MESSAGES")}`);
+      result.messages.forEach((m, i) => console.log(`  ${i + 1}. ${green(m)}`));
+      if (result.source === "local" && config.ai.enabled && result.fallbackReason)
+        console.log(yellow(`Local generator used: ${result.fallbackReason}.`));
       const choice = await ask("\nPick a suggestion number, or type your own message: ");
       const index = Number(choice) - 1;
-      message = Number.isInteger(index) && suggestions[index] ? suggestions[index].message : choice;
+      message = Number.isInteger(index) && result.messages[index] ? result.messages[index] : choice;
       if (message) {
         const edited = await ask(`Edit message (Enter to keep "${message}"): `);
         if (edited) message = edited;

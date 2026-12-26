@@ -9,6 +9,10 @@ export const configSchema = z
         enabled: z.boolean().default(false),
         provider: z.string().nullable().default(null),
         timeoutMs: z.number().int().min(1000).max(120000).default(15000),
+        // Non-secret provider settings. API keys come from the environment
+        // (COMMITPILOT_AI_API_KEY / OPENAI_API_KEY / GEMINI_API_KEY), never here.
+        model: z.string().nullable().default(null),
+        baseUrl: z.string().url().nullable().default(null),
       })
       .default({}),
     security: z

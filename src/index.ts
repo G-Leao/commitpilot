@@ -21,3 +21,8 @@ export { loadConfig, initConfig, ConfigError, CONFIG_FILENAME } from "./config/l
 export { configSchema, defaultConfig } from "./config/schema";
 export type { CommitPilotConfig } from "./config/schema";
 export type { AiProvider, AiContext } from "./ai/interfaces/provider";
+export { buildAiContext } from "./ai/context";
+export { suggestMessages, resolveProvider } from "./ai/suggest";
+export type { SuggestResult } from "./ai/suggest";
+export { OpenAiCompatibleProvider } from "./ai/providers/openai-compatible";
+export { GeminiProvider } from "./ai/providers/gemini";
