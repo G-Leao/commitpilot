@@ -7,7 +7,10 @@ export type {
   RepositoryAnalysis,
 } from "./core/analyzer/types";
 export { openRepository, NotARepositoryError } from "./core/git/repository";
-export { generateSuggestions } from "./core/generator/generate";
+export { generateSuggestions, validateMessage, detectBreaking, detectScope } from "./core/generator/generate";
+export type { GenerateOptions, MessageIssue } from "./core/generator/generate";
+export { summarizeChanges, categorize } from "./core/analyzer/summary";
+export type { ChangeNarrative, ChangeCategory } from "./core/analyzer/summary";
 export type { CommitSuggestion, CommitType } from "./core/generator/generate";
 export { scanChanges, scanStaged } from "./core/security/scan";
 export type { SecurityFinding, Severity } from "./core/security/scan";

@@ -3,7 +3,7 @@ import { Command } from "commander";
 import { createInterface } from "node:readline/promises";
 import { analyzeRepository, analyzeWithGit } from "../core/analyzer/analyze";
 import { openRepository } from "../core/git/repository";
-import { generateSuggestions } from "../core/generator/generate";
+import { generateSuggestions, validateMessage } from "../core/generator/generate";
 import { scanStaged } from "../core/security/scan";
 import { analyzeHistory } from "../core/history/history";
 import { initConfig, loadConfig } from "../config/load";
@@ -76,10 +76,12 @@ program
   .option("--json", "machine-readable output")
   .option("--all", "consider all changes, not only staged")
   .action(async (opts: { json?: boolean; all?: boolean }) => {
-    const analysis = await analyzeRepository();
+    const { git, root } = await openRepository();
+    const analysis = await analyzeWithGit(git, root);
     const staged = analysis.changes.filter((c) => c.area === "staged");
     const basis = opts.all || staged.length === 0 ? analysis.changes : staged;
-    const suggestions = generateSuggestions(basis);
+    const diffText = await git.raw(["diff", "--cached"]).catch(() => "");
+    const suggestions = generateSuggestions(basis, { branch: analysis.branch, diffText });
     if (opts.json) printJson({ basis: basis.length, suggestions });
     else {
       if (staged.length === 0 && analysis.changes.length > 0)
@@ -183,17 +185,24 @@ program
 
     let message = opts.message;
     if (!message) {
-      const suggestions = generateSuggestions(staged);
+      const diffText = await git.raw(["diff", "--cached"]).catch(() => "");
+      const suggestions = generateSuggestions(staged, { branch: analysis.branch, diffText });
       console.log(`\n${formatSuggestions(suggestions)}`);
       const choice = await ask("\nPick a suggestion number, or type your own message: ");
       const index = Number(choice) - 1;
       message = Number.isInteger(index) && suggestions[index] ? suggestions[index].message : choice;
+      if (message) {
+        const edited = await ask(`Edit message (Enter to keep "${message}"): `);
+        if (edited) message = edited;
+      }
     }
     if (!message) {
       console.log(yellow("Empty message. Cancelled — nothing was committed."));
       return;
     }
 
+    for (const issue of validateMessage(message))
+      console.log(yellow(`  ${issue.level}: ${issue.message}`));
     const confirm = await ask(`\nCommit with message:\n  ${message}\nConfirm? [y/N] `);
     if (!/^y(es)?$/i.test(confirm)) {
       console.log(yellow("Cancelled — nothing was committed."));

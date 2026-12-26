@@ -2,6 +2,7 @@ import type { RepositoryAnalysis } from "../core/analyzer/types";
 import type { CommitSuggestion } from "../core/generator/generate";
 import type { SecurityFinding } from "../core/security/scan";
 import type { HistoryReport } from "../core/history/history";
+import { summarizeChanges } from "../core/analyzer/summary";
 
 const useColor = process.stdout.isTTY && !process.env.NO_COLOR;
 const paint = (code: string, s: string) => (useColor ? `\x1b[${code}m${s}\x1b[0m` : s);
@@ -33,6 +34,9 @@ export function formatAnalysis(a: RepositoryAnalysis): string {
     .map(([e, n]) => `.${e} ×${n}`)
     .join("  ");
   if (ext) lines.push(`Extensions: ${ext}`);
+  const narrative = summarizeChanges(a.changes);
+  lines.push("", bold("MAIN CHANGES"), `  ${narrative.headline}`);
+  for (const bullet of narrative.bullets) lines.push(`  - ${bullet}`);
   if (s.conflicted.length > 0) lines.push(red(`Merge conflicts: ${s.conflicted.join(", ")}`));
   lines.push("");
   for (const area of ["staged", "unstaged", "untracked"] as const) {
