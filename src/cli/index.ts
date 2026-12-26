@@ -3,22 +3,22 @@ import { Command } from "commander";
 import { createInterface } from "node:readline/promises";
 import { analyzeRepository, analyzeWithGit } from "../core/analyzer/analyze";
 import { openRepository } from "../core/git/repository";
-import { generateSuggestions } from "../core/generator/generate";
 import { scanStaged } from "../core/security/scan";
+import { runCommitWorkflow } from "../core/workflow/commit";
 import { analyzeHistory } from "../core/history/history";
 import { initConfig, loadConfig } from "../config/load";
+import { suggestMessages } from "../ai/suggest";
 import {
   bold,
   formatAnalysis,
   formatFindings,
   formatHistory,
-  formatSuggestions,
   green,
   red,
   yellow,
 } from "../formatters/text";
 
-const VERSION = "0.1.0";
+const VERSION = "0.2.0";
 
 function printJson(value: unknown): void {
   console.log(JSON.stringify(value, null, 2));
@@ -75,16 +75,28 @@ program
   .description("Generate Conventional Commit message suggestions (staged first)")
   .option("--json", "machine-readable output")
   .option("--all", "consider all changes, not only staged")
-  .action(async (opts: { json?: boolean; all?: boolean }) => {
-    const analysis = await analyzeRepository();
+  .option("--ai", "use the configured AI provider (falls back to local)")
+  .action(async (opts: { json?: boolean; all?: boolean; ai?: boolean }) => {
+    const { git, root } = await openRepository();
+    const analysis = await analyzeWithGit(git, root);
     const staged = analysis.changes.filter((c) => c.area === "staged");
     const basis = opts.all || staged.length === 0 ? analysis.changes : staged;
-    const suggestions = generateSuggestions(basis);
-    if (opts.json) printJson({ basis: basis.length, suggestions });
+    const diffText = await git.raw(["diff", "--cached"]).catch(() => "");
+    const config = loadConfig(root);
+    if (opts.ai) config.ai.enabled = true;
+    const result = await suggestMessages(basis, diffText, config, {
+      branch: analysis.branch,
+      diffText,
+    });
+    if (opts.json)
+      printJson({ basis: basis.length, source: result.source, suggestions: result.messages });
     else {
       if (staged.length === 0 && analysis.changes.length > 0)
         console.log(yellow("Nothing staged — suggestions based on all changes."));
-      console.log(formatSuggestions(suggestions));
+      console.log(bold("SUGGESTED COMMIT MESSAGES"));
+      result.messages.forEach((m, i) => console.log(`  ${i + 1}. ${green(m)}`));
+      if (result.source === "local" && opts.ai && result.fallbackReason)
+        console.log(yellow(`Local generator used: ${result.fallbackReason}.`));
     }
   });
 
@@ -100,7 +112,7 @@ program
       return;
     }
     const analysis = await analyzeWithGit(git, root);
-    const findings = await scanStaged(git, analysis.changes);
+    const findings = await scanStaged(git, analysis.changes, config.security);
     if (opts.json) printJson({ findings });
     else console.log(formatFindings(findings));
     if (findings.some((f) => f.severity === "critical")) process.exitCode = 1;
@@ -152,55 +164,16 @@ program
   .action(async (opts: { message?: string }) => {
     const { git, root } = await openRepository();
     const config = loadConfig(root);
-    const analysis = await analyzeWithGit(git, root);
-    console.log(formatAnalysis(analysis));
-
-    const staged = analysis.changes.filter((c) => c.area === "staged");
-    if (staged.length === 0) {
-      console.log(
-        yellow(
-          "\nNothing is staged. Stage files yourself first (git add …) — CommitPilot never stages for you.",
-        ),
-      );
+    const outcome = await runCommitWorkflow({
+      git,
+      root,
+      config,
+      ask,
+      log: (line) => console.log(line),
+      message: opts.message,
+    });
+    if (outcome.status === "nothing-staged" || outcome.status === "conflict" || outcome.status === "blocked")
       process.exitCode = 1;
-      return;
-    }
-    if (analysis.summary.conflicted.length > 0) {
-      console.log(red("\nResolve merge conflicts before committing."));
-      process.exitCode = 1;
-      return;
-    }
-
-    if (config.security.enabled) {
-      const findings = await scanStaged(git, analysis.changes);
-      console.log(`\n${formatFindings(findings)}`);
-      if (findings.length > 0 && config.security.blockOnCritical) {
-        console.log(red("\nBlocked by security.blockOnCritical. Nothing was committed."));
-        process.exitCode = 1;
-        return;
-      }
-    }
-
-    let message = opts.message;
-    if (!message) {
-      const suggestions = generateSuggestions(staged);
-      console.log(`\n${formatSuggestions(suggestions)}`);
-      const choice = await ask("\nPick a suggestion number, or type your own message: ");
-      const index = Number(choice) - 1;
-      message = Number.isInteger(index) && suggestions[index] ? suggestions[index].message : choice;
-    }
-    if (!message) {
-      console.log(yellow("Empty message. Cancelled — nothing was committed."));
-      return;
-    }
-
-    const confirm = await ask(`\nCommit with message:\n  ${message}\nConfirm? [y/N] `);
-    if (!/^y(es)?$/i.test(confirm)) {
-      console.log(yellow("Cancelled — nothing was committed."));
-      return;
-    }
-    const result = await git.commit(message);
-    console.log(green(`Committed ${result.commit} — ${message}`));
   });
 
 program

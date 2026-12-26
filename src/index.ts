@@ -7,13 +7,24 @@ export type {
   RepositoryAnalysis,
 } from "./core/analyzer/types";
 export { openRepository, NotARepositoryError } from "./core/git/repository";
-export { generateSuggestions } from "./core/generator/generate";
+export { generateSuggestions, validateMessage, detectBreaking, detectScope } from "./core/generator/generate";
+export type { GenerateOptions, MessageIssue } from "./core/generator/generate";
+export { summarizeChanges, categorize } from "./core/analyzer/summary";
+export type { ChangeNarrative, ChangeCategory } from "./core/analyzer/summary";
 export type { CommitSuggestion, CommitType } from "./core/generator/generate";
-export { scanChanges, scanStaged } from "./core/security/scan";
+export { scanChanges, scanStaged, hasCritical, redact, matchesGlob } from "./core/security/scan";
+export type { SecurityOptions, CustomSecurityRule } from "./core/security/scan";
 export type { SecurityFinding, Severity } from "./core/security/scan";
 export { analyzeHistory, analyzeSubjects } from "./core/history/history";
-export type { HistoryReport, CommitRecord } from "./core/history/history";
+export type { HistoryReport, CommitRecord, AuthorStats } from "./core/history/history";
 export { loadConfig, initConfig, ConfigError, CONFIG_FILENAME } from "./config/load";
 export { configSchema, defaultConfig } from "./config/schema";
 export type { CommitPilotConfig } from "./config/schema";
 export type { AiProvider, AiContext } from "./ai/interfaces/provider";
+export { buildAiContext } from "./ai/context";
+export { suggestMessages, resolveProvider } from "./ai/suggest";
+export type { SuggestResult } from "./ai/suggest";
+export { OpenAiCompatibleProvider } from "./ai/providers/openai-compatible";
+export { GeminiProvider } from "./ai/providers/gemini";
+export { runCommitWorkflow } from "./core/workflow/commit";
+export type { CommitOutcome, CommitWorkflowDeps } from "./core/workflow/commit";

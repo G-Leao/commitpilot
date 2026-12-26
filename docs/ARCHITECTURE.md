@@ -1,4 +1,4 @@
-# Architecture and Phase 1 decisions
+# Architecture and design decisions
 
 ## Environment inspected
 
@@ -16,8 +16,11 @@ suites over temporary repositories, README, MIT license and GitHub Actions
 CI. Basic deterministic versions of the generator, security scan and history
 report shipped early because the interactive workflow needs them.
 
-Deferred: AI providers (Phase 5), configurable security rules, semantic
-diff summaries, npm publishing.
+Phases 2–6 (0.2.0) added change summaries, an evidence-based smarter
+generator with message editing/validation, configurable security rules,
+complete history insights, optional AI providers with redacted context and
+local fallback, and release hardening (workflow extraction, expanded tests,
+npm packaging). Remaining: actually publishing to npm.
 
 ## Technical decisions
 
@@ -37,9 +40,10 @@ diff summaries, npm publishing.
 ## Risks
 
 - Pattern-based secret detection misses novel formats and can flag fixtures.
-  Mitigation: configurable rules/allowlists in Phase 3; honest README.
+  Mitigation: configurable rules/ignore paths, fixture downgrade, honest README.
 - Message quality from file names is limited for large mixed diffs.
-  Mitigation: Phase 2 summaries, optional AI in Phase 5 with local fallback.
+  Mitigation: change summaries, branch-intent signals, optional AI with
+  redacted context and local fallback.
 - Windows path handling. Mitigation: `-z` porcelain output, CI matrix
   including Windows.
 - Large diffs. Mitigation: numstat instead of full diff except for the

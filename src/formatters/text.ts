@@ -2,6 +2,7 @@ import type { RepositoryAnalysis } from "../core/analyzer/types";
 import type { CommitSuggestion } from "../core/generator/generate";
 import type { SecurityFinding } from "../core/security/scan";
 import type { HistoryReport } from "../core/history/history";
+import { summarizeChanges } from "../core/analyzer/summary";
 
 const useColor = process.stdout.isTTY && !process.env.NO_COLOR;
 const paint = (code: string, s: string) => (useColor ? `\x1b[${code}m${s}\x1b[0m` : s);
@@ -33,6 +34,9 @@ export function formatAnalysis(a: RepositoryAnalysis): string {
     .map(([e, n]) => `.${e} ×${n}`)
     .join("  ");
   if (ext) lines.push(`Extensions: ${ext}`);
+  const narrative = summarizeChanges(a.changes);
+  lines.push("", bold("MAIN CHANGES"), `  ${narrative.headline}`);
+  for (const bullet of narrative.bullets) lines.push(`  - ${bullet}`);
   if (s.conflicted.length > 0) lines.push(red(`Merge conflicts: ${s.conflicted.join(", ")}`));
   lines.push("");
   for (const area of ["staged", "unstaged", "untracked"] as const) {
@@ -74,15 +78,30 @@ export function formatHistory(h: HistoryReport): string {
   const lines = [bold("COMMIT HISTORY REPORT")];
   lines.push(`Total commits analyzed: ${h.total}`);
   lines.push(`Conventional Commits compliance: ${h.compliancePercent}%`);
+  if (h.spanDays > 0)
+    lines.push(`Span: ${h.spanDays} day(s), ~${h.averagePerDay} commit(s)/day`);
+  if (h.breaking > 0) lines.push(`Breaking changes: ${h.breaking}`);
+  if (h.merges > 0) lines.push(`Merge commits: ${h.merges}`);
   const types = Object.entries(h.types).sort((a, b) => b[1] - a[1]);
   if (types.length > 0) {
     lines.push("", "Most common types:");
     for (const [t, n] of types) lines.push(`  ${t}: ${n}`);
   }
+  const scopes = Object.entries(h.scopes).sort((a, b) => b[1] - a[1]);
+  if (scopes.length > 0) {
+    lines.push("", "Most common scopes:");
+    for (const [scope, n] of scopes.slice(0, 8)) lines.push(`  ${scope}: ${n}`);
+  }
+  const weeks = Object.entries(h.frequencyByWeek);
+  if (weeks.length > 0) {
+    lines.push("", "Frequency by week:");
+    for (const [week, n] of weeks.slice(-8)) lines.push(`  ${week}: ${"#".repeat(Math.min(n, 40))} ${n}`);
+  }
   const authors = Object.entries(h.authors).sort((a, b) => b[1] - a[1]);
   if (authors.length > 0) {
     lines.push("", "Contributors:");
-    for (const [name, n] of authors) lines.push(`  ${name}: ${n}`);
+    for (const [name, n] of authors)
+      lines.push(`  ${name}: ${n} (${h.authorStats[name]?.compliancePercent ?? 0}% conventional)`);
   }
   if (h.vague.length > 0) {
     lines.push("", yellow(`Vague messages: ${h.vague.length}`));
