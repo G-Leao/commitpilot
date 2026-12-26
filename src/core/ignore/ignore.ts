@@ -26,6 +26,11 @@ const RULES: Array<{ pattern: string; reason: string; test: (path: string) => bo
   { pattern: "*.sqlite3", reason: "local database files", test: (p) => /\.sqlite3?$/i.test(p) },
 ];
 
+/** True for dependency/build/cache noise that should never be committed. */
+export function isNoisePath(path: string): boolean {
+  return RULES.some((rule) => rule.test(path));
+}
+
 /**
  * Suggest .gitignore entries from untracked noise actually present in the
  * working tree. Patterns already in .gitignore are not suggested again.

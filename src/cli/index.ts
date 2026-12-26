@@ -33,7 +33,7 @@ import {
   yellow,
 } from "../formatters/text";
 
-const VERSION = "0.2.0";
+const VERSION = "0.3.0";
 
 function printJson(value: unknown): void {
   console.log(JSON.stringify(value, null, 2));
@@ -155,7 +155,7 @@ program
   .description("Generate release notes from Conventional Commits in a ref range")
   .option("--from <ref>", "exclusive start ref/tag (e.g. v0.2.0)")
   .option("--to <ref>", "end ref", "HEAD")
-  .option("--version <version>", "version heading", "Unreleased")
+  .option("--release <version>", "version heading", "Unreleased")
   .option("--date <date>", "release date (YYYY-MM-DD)")
   .option("-n, --limit <number>", "max commits to read")
   .option("--json", "machine-readable output")
@@ -163,7 +163,7 @@ program
     async (opts: {
       from?: string;
       to: string;
-      version: string;
+      release: string;
       date?: string;
       limit?: string;
       json?: boolean;
@@ -175,7 +175,7 @@ program
       const report = await generateChangelog(git, {
         from: opts.from ?? null,
         to: opts.to,
-        version: opts.version,
+        version: opts.release,
         date: opts.date ?? null,
         limit,
       });

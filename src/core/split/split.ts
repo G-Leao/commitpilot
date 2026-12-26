@@ -1,6 +1,7 @@
 import { categorize, type ChangeCategory } from "../analyzer/summary";
 import type { FileChange } from "../analyzer/types";
 import { detectScope, generateSuggestions } from "../generator/generate";
+import { isNoisePath } from "../ignore/ignore";
 
 export interface CommitGroup {
   /** Grouping key, e.g. "auth:source" or "docs". */
@@ -18,6 +19,8 @@ export interface CommitGroup {
 
 export interface SplitReport {
   totalFiles: number;
+  /** Untracked dependency/build noise excluded from the groups. */
+  excludedNoise: string[];
   groups: CommitGroup[];
   /** True when the changes already look like one atomic commit. */
   atomic: boolean;
@@ -38,7 +41,12 @@ export function suggestSplit(
   changes: FileChange[],
   options: { branch?: string | null } = {},
 ): SplitReport {
-  const usable = changes.filter((c) => c.status !== "unmerged");
+  const excludedNoise = changes
+    .filter((c) => c.area === "untracked" && isNoisePath(c.path))
+    .map((c) => c.path);
+  const usable = changes.filter(
+    (c) => c.status !== "unmerged" && !excludedNoise.includes(c.path),
+  );
   const byKey = new Map<string, FileChange[]>();
   for (const change of usable) {
     const scope = detectScope([change]);
@@ -75,6 +83,7 @@ export function suggestSplit(
   const atomic = groups.length <= 1;
   return {
     totalFiles: usable.length,
+    excludedNoise,
     groups,
     atomic,
     advice:
@@ -87,7 +96,12 @@ export function suggestSplit(
 }
 
 export function formatSplit(report: SplitReport): string {
-  const lines = ["ATOMIC COMMIT SPLIT", report.advice, ""];
+  const lines = ["ATOMIC COMMIT SPLIT", report.advice];
+  if (report.excludedNoise.length > 0)
+    lines.push(
+      `Excluded ${report.excludedNoise.length} untracked noise file(s) (dependencies/build output) — see commitpilot ignore.`,
+    );
+  lines.push("");
   report.groups.forEach((group, i) => {
     lines.push(
       `${i + 1}. ${group.suggestedMessage}  (+${group.additions} -${group.deletions})`,

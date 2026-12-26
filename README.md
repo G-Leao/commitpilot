@@ -12,9 +12,10 @@ It never stages files for you and never commits without your explicit
 confirmation. AI is optional: the tool is fully usable offline with a
 deterministic local generator, and no API key is required.
 
-> Status: **0.2.0 — all six specification phases implemented.**
-> Analyzer, summaries, generator, security scan, history report and optional
-> AI providers work today. Not yet published to npm; install from source.
+> Status: **0.3.0 — six specification phases plus workflow expansion.**
+> Analyzer, summaries, generator, security scan, history, changelog, CI lint
+> gate, atomic split, Git hooks, staged guards, doctor and optional AI
+> providers work today. Not yet published to npm; install from source.
 
 ## The problem
 
@@ -53,8 +54,22 @@ the change deserves.
 - **Optional AI** — OpenAI-compatible and Gemini providers behind one
   interface, with redacted context, timeouts and a deterministic local
   fallback. Fully usable with AI disabled; no API key required.
-- **`--json` output** on `scan`, `generate`, `security`, `history` and
-  `config` for scripting and CI.
+- **Changelog / release notes** — `changelog --from v0.2.0` groups
+  Conventional Commits by type, surfaces breaking changes and suggests the
+  semver bump.
+- **CI lint gate** — `lint --range origin/main..HEAD` fails the build on
+  non-conventional or vague commit messages (`--strict` for warnings too).
+- **Atomic split** — `split` groups mixed changes into reviewable commit
+  candidates with a suggested message and staging command per group.
+- **Git hooks** — `hook install` adds `prepare-commit-msg` (fills an empty
+  message with the top suggestion) and `commit-msg` (lints it). Foreign
+  hooks are never overwritten.
+- **Staged guards + .gitignore help** — large/binary staged files warn in
+  the security scan; `ignore` suggests entries from untracked noise.
+- **Doctor + pt-BR** — `doctor` diagnoses runtime/identity/config/hooks/AI
+  with concrete fixes; `"defaultLanguage": "pt-BR"` localizes descriptions.
+- **`--json` output** on `scan`, `generate`, `security`, `history`,
+  `changelog`, `lint`, `split`, `ignore`, `doctor` and `config`.
 
 ## Installation
 
@@ -81,6 +96,12 @@ commitpilot scan        # analyze staged / unstaged / untracked changes
 commitpilot generate    # suggest messages (add --ai for the configured provider)
 commitpilot security    # inspect staged changes for sensitive content
 commitpilot history     # analyze recent commit history (-n <limit>)
+commitpilot changelog   # release notes (--from <tag> --release <x.y.z>)
+commitpilot lint        # CI gate: --range origin/main..HEAD (or --message/--file)
+commitpilot split       # atomic commit groups for mixed changes
+commitpilot hook install  # prepare-commit-msg + commit-msg hooks
+commitpilot ignore      # .gitignore suggestions (--write to append)
+commitpilot doctor      # diagnose runtime, identity, config, hooks, AI
 commitpilot commit      # interactive workflow (staged only, always confirms)
 commitpilot init        # create .commitpilot.json
 commitpilot config      # show effective configuration
@@ -123,6 +144,8 @@ validated with Zod. API keys are never stored in this file.
   "security": {
     "enabled": true,
     "blockOnCritical": false,
+    "maxFileSizeKb": 1024,
+    "warnOnBinary": true,
     "ignorePaths": [],
     "disabledRules": [],
     "customRules": []
@@ -161,7 +184,13 @@ src/
 │   ├── analyzer/   staged/unstaged/untracked analysis via git status + diff
 │   ├── generator/  deterministic Conventional Commit suggestions
 │   ├── security/   sensitive-path and secret-pattern scanning (redacted)
-│   └── history/    commit log analysis
+│   ├── history/    commit log analysis
+│   ├── changelog/  release notes + semver bump from Conventional Commits
+│   ├── lint/       commit-message CI gate
+│   ├── split/      atomic commit group suggestions
+│   ├── hooks/      prepare-commit-msg / commit-msg hook management
+│   ├── ignore/     .gitignore suggestions from untracked noise
+│   └── doctor/     environment diagnostics
 ├── ai/             optional providers (OpenAI-compatible, Gemini), safe context, fallback
 ├── config/         .commitpilot.json schema (Zod) and loading
 └── formatters/     terminal output
@@ -203,8 +232,11 @@ confirmation, never print secrets, never require AI.
 4. **History** ✅ frequency, scopes, per-author compliance, suggestions
 5. **AI** ✅ optional providers with redacted context and local fallback
 6. **Release** ✅ tests, docs, packaging — npm publishing is the remaining step
+7. **Workflow expansion (0.3.0)** ✅ changelog, lint gate, atomic split,
+   Git hooks, staged guards, .gitignore help, doctor, pt-BR descriptions
 
-Next: publish to npm, editor integration, and `prepare-commit-msg` hook support.
+Next: publish to npm, editor integration, monorepo-aware scopes from
+workspace manifests, and commit body templates.
 
 ## License
 

@@ -47,6 +47,14 @@ describe("split", () => {
     expect(report.groups).toHaveLength(1);
   });
 
+  it("excludes untracked dependency noise from groups", () => {
+    const noise = { ...change("node_modules/react/index.js", "untracked"), area: "untracked" as const };
+    const report = suggestSplit([change("src/auth/login.ts", "added"), noise]);
+    expect(report.excludedNoise).toEqual(["node_modules/react/index.js"]);
+    expect(report.groups).toHaveLength(1);
+    expect(report.atomic).toBe(true);
+  });
+
   it("handles empty input and quotes paths with spaces", () => {
     expect(suggestSplit([]).groups).toHaveLength(0);
     const report = suggestSplit([change("src/my file.ts", "added")]);

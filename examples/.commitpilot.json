@@ -15,7 +15,9 @@
       "tests/fixtures/**"
     ],
     "disabledRules": [],
-    "customRules": []
+    "customRules": [],
+    "maxFileSizeKb": 1024,
+    "warnOnBinary": true
   },
   "history": {
     "defaultLimit": 50
