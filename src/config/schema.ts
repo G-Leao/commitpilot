@@ -16,6 +16,17 @@ export const configSchema = z
         enabled: z.boolean().default(true),
         blockOnCritical: z.boolean().default(false),
         ignorePaths: z.array(z.string()).default([]),
+        disabledRules: z.array(z.string()).default([]),
+        customRules: z
+          .array(
+            z.object({
+              id: z.string().min(1),
+              pattern: z.string().min(1),
+              severity: z.enum(["critical", "warning"]).default("warning"),
+              message: z.string().optional(),
+            }),
+          )
+          .default([]),
       })
       .default({}),
     history: z.object({ defaultLimit: z.number().int().min(1).max(1000).default(50) }).default({}),

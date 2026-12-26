@@ -14,45 +14,56 @@ export interface SecurityFinding {
   preview?: string;
 }
 
-const SENSITIVE_PATHS: Array<{ pattern: RegExp; rule: string; message: string }> = [
-  {
-    pattern: /(^|\/)\.env(\..+)?$/,
-    rule: "env-file",
-    message: "Environment file may contain secrets",
-  },
-  {
-    pattern: /\.(pem|key|p12|pfx)$/i,
-    rule: "private-key-file",
-    message: "Private key / certificate file",
-  },
-  {
-    pattern: /(^|\/)(id_rsa|id_ed25519|credentials|service-account.*\.json)$/i,
-    rule: "credential-file",
-    message: "Credential file",
-  },
-  { pattern: /\.(sql|dump|bak)$/i, rule: "database-dump", message: "Possible database dump" },
+export interface CustomSecurityRule {
+  id: string;
+  /** Regular expression source, matched against added diff lines. */
+  pattern: string;
+  severity: Severity;
+  message?: string;
+}
+
+export interface SecurityOptions {
+  /** Glob patterns (`**`, `*`) for paths to skip entirely. */
+  ignorePaths?: string[];
+  /** Rule ids to disable. */
+  disabledRules?: string[];
+  /** Project-specific detection rules. */
+  customRules?: CustomSecurityRule[];
+}
+
+const SENSITIVE_PATHS: Array<{ pattern: RegExp; rule: string; message: string; severity: Severity }> = [
+  { pattern: /(^|\/)\.env(\..+)?$/, rule: "env-file", message: "Environment file may contain secrets", severity: "critical" },
+  { pattern: /\.(pem|key|p12|pfx|keystore|jks)$/i, rule: "private-key-file", message: "Private key / certificate file", severity: "critical" },
+  { pattern: /(^|\/)(id_rsa|id_ed25519|id_ecdsa|credentials|\.npmrc|\.pypirc|service-account.*\.json|.*-credentials\.json)$/i, rule: "credential-file", message: "Credential file", severity: "critical" },
+  { pattern: /\.(sql|dump|bak|sqlite3?|db)$/i, rule: "database-dump", message: "Possible database dump", severity: "warning" },
+  { pattern: /(^|\/)(\.aws|\.ssh|\.gnupg)\//, rule: "credential-directory", message: "File inside a credential directory", severity: "critical" },
 ];
 
-const SECRET_PATTERNS: Array<{ pattern: RegExp; rule: string; message: string }> = [
+const SECRET_PATTERNS: Array<{ pattern: RegExp; rule: string; message: string; severity: Severity }> = [
+  { pattern: /-----BEGIN (?:RSA |EC |OPENSSH |PGP )?PRIVATE KEY-----/, rule: "private-key", message: "Private key material", severity: "critical" },
+  { pattern: /\bAKIA[0-9A-Z]{16}\b/, rule: "aws-access-key", message: "AWS access key id", severity: "critical" },
+  { pattern: /\bgh[pousr]_[A-Za-z0-9_]{36,}\b/, rule: "github-token", message: "GitHub token", severity: "critical" },
+  { pattern: /\bgithub_pat_[A-Za-z0-9_]{20,}\b/, rule: "github-token", message: "GitHub fine-grained token", severity: "critical" },
+  { pattern: /\bsk-(?:live|prod)-[A-Za-z0-9_-]{16,}\b|\bsk_live_[A-Za-z0-9]{16,}\b/, rule: "stripe-live-key", message: "Live payment secret key", severity: "critical" },
+  { pattern: /\bsk-[A-Za-z0-9_-]{20,}\b/, rule: "api-key", message: "API key (sk-…)", severity: "critical" },
+  { pattern: /\bxox[baprs]-[A-Za-z0-9-]{10,}\b/, rule: "slack-token", message: "Slack token", severity: "critical" },
+  { pattern: /\bAIza[0-9A-Za-z_-]{35}\b/, rule: "google-api-key", message: "Google API key", severity: "critical" },
+  { pattern: /\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/, rule: "jwt", message: "JSON Web Token", severity: "warning" },
+  { pattern: /\b(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis|amqp):\/\/[^\s/:@]+:[^\s/@]+@/, rule: "connection-string", message: "Connection string with embedded password", severity: "critical" },
+  { pattern: /\bBearer\s+[A-Za-z0-9._~+/-]{20,}=*/i, rule: "bearer-token", message: "Bearer token", severity: "warning" },
   {
-    pattern: /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/,
-    rule: "private-key",
-    message: "Private key material",
-  },
-  { pattern: /\bAKIA[0-9A-Z]{16}\b/, rule: "aws-access-key", message: "AWS access key id" },
-  { pattern: /\bgh[pousr]_[A-Za-z0-9_]{36,}\b/, rule: "github-token", message: "GitHub token" },
-  { pattern: /\bsk-[A-Za-z0-9_-]{20,}\b/, rule: "api-key", message: "API key (sk-…)" },
-  {
-    pattern: /\b(api[_-]?key|secret|password|passwd|token)\b\s*[:=]\s*["'][^"'\s]{8,}["']/i,
+    pattern: /\b(api[_-]?key|secret|password|passwd|token|client[_-]?secret)\b\s*[:=]\s*["'][^"'\s]{8,}["']/i,
     rule: "hardcoded-secret",
     message: "Hardcoded secret-like assignment",
+    severity: "critical",
   },
 ];
 
 const REMEDIATION =
-  "Remove it from the commit, rotate the credential if it was real, and load it from an environment variable or secret manager instead.";
+  "Remove it from the commit, rotate the credential if it was real, and load it from an environment variable or secret manager instead. CommitPilot never deletes or unstages files for you.";
 
-function redact(line: string): string {
+/** Redact anything secret-looking from a line before it is ever displayed. */
+export function redact(line: string): string {
   return line
     .replace(/(["'])[^"']{4,}(["'])/g, "$1•••$2")
     .replace(/\b[A-Za-z0-9_+/=-]{12,}\b/g, "•••")
@@ -60,21 +71,55 @@ function redact(line: string): string {
     .slice(0, 80);
 }
 
-export function scanChanges(changes: FileChange[], stagedDiff: string): SecurityFinding[] {
+/** Minimal glob: `**` crosses directories, `*` stays within one segment. */
+export function matchesGlob(path: string, glob: string): boolean {
+  const normalized = path.replace(/\\/g, "/");
+  const regex = glob
+    .replace(/\\/g, "/")
+    .split("**")
+    .map((part) =>
+      part
+        .split("*")
+        .map((s) => s.replace(/[.+?^${}()|[\]\\]/g, "\\$&"))
+        .join("[^/]*"),
+    )
+    .join(".*");
+  return new RegExp(`^${regex}$`).test(normalized);
+}
+
+const isExampleEnv = (p: string) => /\.env\.(example|sample|template)$/.test(p);
+const isFixture = (p: string) =>
+  /(^|\/)(tests?|__tests__|fixtures?|examples?)\//.test(p) || /\.(test|spec)\.[tj]sx?$/.test(p);
+
+export function scanChanges(
+  changes: FileChange[],
+  stagedDiff: string,
+  options: SecurityOptions = {},
+): SecurityFinding[] {
+  const ignore = options.ignorePaths ?? [];
+  const disabled = new Set(options.disabledRules ?? []);
+  const ignored = (path: string) => ignore.some((glob) => matchesGlob(path, glob));
   const findings: SecurityFinding[] = [];
-  for (const change of changes.filter((c) => c.area === "staged")) {
-    for (const { pattern, rule, message } of SENSITIVE_PATHS) {
-      if (pattern.test(change.path) && !change.path.endsWith(".env.example")) {
-        findings.push({
-          severity: "critical",
-          rule,
-          path: change.path,
-          message,
-          remediation: REMEDIATION,
-        });
+
+  for (const change of changes.filter((c) => c.area === "staged" && c.status !== "deleted")) {
+    if (ignored(change.path) || isExampleEnv(change.path)) continue;
+    for (const { pattern, rule, message, severity } of SENSITIVE_PATHS) {
+      if (disabled.has(rule)) continue;
+      if (pattern.test(change.path)) {
+        findings.push({ severity, rule, path: change.path, message, remediation: REMEDIATION });
       }
     }
   }
+
+  const custom = (options.customRules ?? [])
+    .filter((r) => !disabled.has(r.id))
+    .flatMap((r) => {
+      try {
+        return [{ ...r, regex: new RegExp(r.pattern) }];
+      } catch {
+        return []; // invalid custom regex is ignored, never crashes the scan
+      }
+    });
 
   let currentPath = "(staged diff)";
   let lineNo = 0;
@@ -91,15 +136,32 @@ export function scanChanges(changes: FileChange[], stagedDiff: string): Security
     }
     if (!rawLine.startsWith("+") || rawLine.startsWith("+++")) continue;
     lineNo += 1;
+    if (ignored(currentPath)) continue;
     const content = rawLine.slice(1);
-    for (const { pattern, rule, message } of SECRET_PATTERNS) {
+    // Placeholder values in examples/fixtures are downgraded, not hidden.
+    const downgrade = isFixture(currentPath) || isExampleEnv(currentPath);
+    for (const { pattern, rule, message, severity } of SECRET_PATTERNS) {
+      if (disabled.has(rule)) continue;
       if (pattern.test(content)) {
         findings.push({
-          severity: "critical",
+          severity: downgrade && severity === "critical" ? "warning" : severity,
           rule,
           path: currentPath,
           line: lineNo,
-          message,
+          message: downgrade ? `${message} (in test/example path — verify it is fake)` : message,
+          remediation: REMEDIATION,
+          preview: redact(content),
+        });
+      }
+    }
+    for (const rule of custom) {
+      if (rule.regex.test(content)) {
+        findings.push({
+          severity: rule.severity,
+          rule: rule.id,
+          path: currentPath,
+          line: lineNo,
+          message: rule.message ?? `Matched custom rule "${rule.id}"`,
           remediation: REMEDIATION,
           preview: redact(content),
         });
@@ -112,7 +174,12 @@ export function scanChanges(changes: FileChange[], stagedDiff: string): Security
 export async function scanStaged(
   git: SimpleGit,
   changes: FileChange[],
+  options: SecurityOptions = {},
 ): Promise<SecurityFinding[]> {
   const diff = await git.raw(["diff", "--cached"]).catch(() => "");
-  return scanChanges(changes, diff);
+  return scanChanges(changes, diff, options);
+}
+
+export function hasCritical(findings: SecurityFinding[]): boolean {
+  return findings.some((f) => f.severity === "critical");
 }

@@ -4,7 +4,7 @@ import { createInterface } from "node:readline/promises";
 import { analyzeRepository, analyzeWithGit } from "../core/analyzer/analyze";
 import { openRepository } from "../core/git/repository";
 import { generateSuggestions, validateMessage } from "../core/generator/generate";
-import { scanStaged } from "../core/security/scan";
+import { hasCritical, scanStaged } from "../core/security/scan";
 import { analyzeHistory } from "../core/history/history";
 import { initConfig, loadConfig } from "../config/load";
 import {
@@ -102,7 +102,7 @@ program
       return;
     }
     const analysis = await analyzeWithGit(git, root);
-    const findings = await scanStaged(git, analysis.changes);
+    const findings = await scanStaged(git, analysis.changes, config.security);
     if (opts.json) printJson({ findings });
     else console.log(formatFindings(findings));
     if (findings.some((f) => f.severity === "critical")) process.exitCode = 1;
@@ -174,9 +174,9 @@ program
     }
 
     if (config.security.enabled) {
-      const findings = await scanStaged(git, analysis.changes);
+      const findings = await scanStaged(git, analysis.changes, config.security);
       console.log(`\n${formatFindings(findings)}`);
-      if (findings.length > 0 && config.security.blockOnCritical) {
+      if (hasCritical(findings) && config.security.blockOnCritical) {
         console.log(red("\nBlocked by security.blockOnCritical. Nothing was committed."));
         process.exitCode = 1;
         return;
