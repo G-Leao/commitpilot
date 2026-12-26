@@ -16,7 +16,7 @@ export { scanChanges, scanStaged, hasCritical, redact, matchesGlob } from "./cor
 export type { SecurityOptions, CustomSecurityRule } from "./core/security/scan";
 export type { SecurityFinding, Severity } from "./core/security/scan";
 export { analyzeHistory, analyzeSubjects } from "./core/history/history";
-export type { HistoryReport, CommitRecord } from "./core/history/history";
+export type { HistoryReport, CommitRecord, AuthorStats } from "./core/history/history";
 export { loadConfig, initConfig, ConfigError, CONFIG_FILENAME } from "./config/load";
 export { configSchema, defaultConfig } from "./config/schema";
 export type { CommitPilotConfig } from "./config/schema";
