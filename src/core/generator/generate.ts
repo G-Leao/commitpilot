@@ -29,6 +29,8 @@ export interface GenerateOptions {
   branch?: string | null;
   /** Staged diff text, used only for breaking-change evidence. */
   diffText?: string;
+  /** Description language: "en" (default) or "pt-BR". Type/scope stay Conventional. */
+  language?: string;
 }
 
 const normalize = (p: string) => p.replace(/\\/g, "/");
@@ -136,7 +138,16 @@ function detectType(
   return { type: "refactor", rationale: "existing files were modified" };
 }
 
-function describe(changes: FileChange[], type: CommitType): string {
+const VERBS_PT: Record<string, string> = {
+  add: "adiciona",
+  remove: "remove",
+  rename: "renomeia",
+  fix: "corrige",
+  update: "atualiza",
+};
+
+function describe(changes: FileChange[], type: CommitType, language = "en"): string {
+  const pt = language.toLowerCase().startsWith("pt");
   const names = [...new Set(changes.map((c) => humanize(c.path)))].filter(Boolean);
   const added = changes.filter((c) => c.status === "added" || c.status === "untracked");
   const deleted = changes.filter((c) => c.status === "deleted");
@@ -151,13 +162,17 @@ function describe(changes: FileChange[], type: CommitType): string {
           : type === "fix"
             ? "fix"
             : "update";
+  const localizedVerb = pt ? (VERBS_PT[verb] ?? verb) : verb;
+  const and = pt ? "e" : "and";
   const subject = (name: string) =>
     verb === "rename" && renamed[0]?.previousPath
-      ? `${humanize(renamed[0].previousPath)} to ${name}`
+      ? `${humanize(renamed[0].previousPath)} ${pt ? "para" : "to"} ${name}`
       : name;
-  if (names.length === 1) return `${verb} ${subject(names[0])}`;
-  if (names.length === 2) return `${verb} ${names[0]} and ${names[1]}`;
-  return `${verb} ${names[0]} and ${names.length - 1} related files`;
+  if (names.length === 1) return `${localizedVerb} ${subject(names[0])}`;
+  if (names.length === 2) return `${localizedVerb} ${names[0]} ${and} ${names[1]}`;
+  return pt
+    ? `${localizedVerb} ${names[0]} e mais ${names.length - 1} arquivos relacionados`
+    : `${localizedVerb} ${names[0]} and ${names.length - 1} related files`;
 }
 
 export function generateSuggestions(
@@ -167,7 +182,7 @@ export function generateSuggestions(
   if (changes.length === 0) return [];
   const { type, rationale } = detectType(changes, options);
   const scope = detectScope(changes);
-  const description = describe(changes, type);
+  const description = describe(changes, type, options.language);
   const { breaking, evidence } = detectBreaking(options.diffText);
   const build = (
     t: CommitType,
@@ -188,7 +203,7 @@ export function generateSuggestions(
   if (scope) suggestions.push(build(type, null, description, "same change, without scope"));
   const alt: CommitType =
     type === "feat" ? "refactor" : type === "fix" ? "refactor" : type === "refactor" ? "feat" : "chore";
-  const altDescription = describe(changes, alt);
+  const altDescription = describe(changes, alt, options.language);
   suggestions.push(build(alt, scope, altDescription, "alternative type if the intent differs"));
   // Deduplicate identical messages while keeping order.
   return suggestions.filter(

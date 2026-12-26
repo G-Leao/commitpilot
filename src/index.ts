@@ -38,3 +38,5 @@ export { hookStatus, installHooks, uninstallHooks, prepareCommitMessage, resolve
 export type { HookName, HookStatus, HookInstallResult, HookOptions } from "./core/hooks/hooks";
 export { suggestGitignore, readGitignore, appendGitignore } from "./core/ignore/ignore";
 export type { GitignoreSuggestion } from "./core/ignore/ignore";
+export { runDoctor, formatDoctor } from "./core/doctor/doctor";
+export type { DoctorCheck, DoctorReport, CheckStatus } from "./core/doctor/doctor";

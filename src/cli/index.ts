@@ -17,6 +17,7 @@ import {
 } from "../core/hooks/hooks";
 import { generateSuggestions } from "../core/generator/generate";
 import { appendGitignore, readGitignore, suggestGitignore } from "../core/ignore/ignore";
+import { formatDoctor, runDoctor } from "../core/doctor/doctor";
 import { writeFileSync } from "node:fs";
 import { readFileSync } from "node:fs";
 import { initConfig, loadConfig } from "../config/load";
@@ -101,6 +102,7 @@ program
     const result = await suggestMessages(basis, diffText, config, {
       branch: analysis.branch,
       diffText,
+      language: config.defaultLanguage,
     });
     if (opts.json)
       printJson({ basis: basis.length, source: result.source, suggestions: result.messages });
@@ -330,6 +332,18 @@ program
           : yellow("Run with --write to append them to .gitignore."),
       );
     }
+  });
+
+program
+  .command("doctor")
+  .description("Diagnose runtime, Git identity, config, hooks and AI setup")
+  .option("--json", "machine-readable output")
+  .action(async (opts: { json?: boolean }) => {
+    const { git, root } = await openRepository();
+    const report = await runDoctor(git, root);
+    if (opts.json) printJson(report);
+    else console.log(formatDoctor(report));
+    if (!report.ok) process.exitCode = 1;
   });
 
 program
