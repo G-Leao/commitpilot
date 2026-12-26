@@ -34,3 +34,5 @@ export { lintMessage, lintMessages, lintRange, formatLintReport } from "./core/l
 export type { LintOptions, LintReport, LintResult } from "./core/lint/lint";
 export { suggestSplit, formatSplit } from "./core/split/split";
 export type { CommitGroup, SplitReport } from "./core/split/split";
+export { hookStatus, installHooks, uninstallHooks, prepareCommitMessage, resolveHooksDir, HOOK_MARKER, HOOK_NAMES } from "./core/hooks/hooks";
+export type { HookName, HookStatus, HookInstallResult } from "./core/hooks/hooks";

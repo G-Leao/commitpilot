@@ -9,6 +9,14 @@ import { analyzeHistory } from "../core/history/history";
 import { generateChangelog } from "../core/changelog/changelog";
 import { formatLintReport, lintMessages, lintRange } from "../core/lint/lint";
 import { formatSplit, suggestSplit } from "../core/split/split";
+import {
+  hookStatus,
+  installHooks,
+  prepareCommitMessage,
+  uninstallHooks,
+} from "../core/hooks/hooks";
+import { generateSuggestions } from "../core/generator/generate";
+import { writeFileSync } from "node:fs";
 import { readFileSync } from "node:fs";
 import { initConfig, loadConfig } from "../config/load";
 import { suggestMessages } from "../ai/suggest";
@@ -229,6 +237,70 @@ program
     const report = suggestSplit(basis, { branch: analysis.branch });
     if (opts.json) printJson(report);
     else console.log(formatSplit(report));
+  });
+
+const hook = program
+  .command("hook")
+  .description("Manage Git hooks (prepare-commit-msg suggestion + commit-msg lint)");
+
+hook
+  .command("install")
+  .description("Install CommitPilot hooks (never overwrites foreign hooks)")
+  .action(async () => {
+    const { git, root } = await openRepository();
+    const result = await installHooks(git, root);
+    for (const name of result.installed) console.log(green(`Installed ${name}`));
+    for (const skip of result.skipped)
+      console.log(yellow(`Skipped ${skip.name}: ${skip.reason}`));
+    if (result.skipped.length > 0) process.exitCode = 1;
+  });
+
+hook
+  .command("uninstall")
+  .description("Remove hooks CommitPilot installed (foreign hooks stay)")
+  .action(async () => {
+    const { git, root } = await openRepository();
+    const { removed, kept } = await uninstallHooks(git, root);
+    for (const name of removed) console.log(green(`Removed ${name}`));
+    for (const name of kept) console.log(yellow(`Kept foreign hook ${name}`));
+    if (removed.length === 0 && kept.length === 0)
+      console.log(yellow("No CommitPilot hooks installed."));
+  });
+
+hook
+  .command("status")
+  .description("Show hook installation status")
+  .option("--json", "machine-readable output")
+  .action(async (opts: { json?: boolean }) => {
+    const { git, root } = await openRepository();
+    const statuses = await hookStatus(git, root);
+    if (opts.json) printJson({ hooks: statuses });
+    else
+      for (const status of statuses)
+        console.log(
+          `${status.name}: ${status.installed ? green("installed") : status.foreign ? yellow("foreign hook present") : "not installed"} (${status.path})`,
+        );
+  });
+
+// Invoked by the prepare-commit-msg hook script, not meant for direct use.
+hook
+  .command("prepare <file> [source]")
+  .description("Fill an empty commit message file with the top suggestion")
+  .action(async (file: string, source?: string) => {
+    try {
+      const { git, root } = await openRepository();
+      const analysis = await analyzeWithGit(git, root);
+      const staged = analysis.changes.filter((c) => c.area === "staged");
+      const diffText = await git.raw(["diff", "--cached"]).catch(() => "");
+      const suggestion =
+        generateSuggestions(staged, { branch: analysis.branch, diffText })[0]?.message ??
+        null;
+      const current = readFileSync(file, "utf8");
+      const { content, filled } = prepareCommitMessage(current, source, suggestion);
+      if (filled) writeFileSync(file, content, "utf8");
+    } catch {
+      // A hook must never block a commit because suggestion failed.
+    }
   });
 
 program
