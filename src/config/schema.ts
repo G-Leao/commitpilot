@@ -19,6 +19,9 @@ export const configSchema = z
       .object({
         enabled: z.boolean().default(true),
         blockOnCritical: z.boolean().default(false),
+        // Warn when a staged file exceeds this size (KiB). 0 disables.
+        maxFileSizeKb: z.number().int().min(0).max(1048576).default(1024),
+        warnOnBinary: z.boolean().default(true),
         ignorePaths: z.array(z.string()).default([]),
         disabledRules: z.array(z.string()).default([]),
         customRules: z

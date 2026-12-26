@@ -6,10 +6,25 @@ import { openRepository } from "../core/git/repository";
 import { scanStaged } from "../core/security/scan";
 import { runCommitWorkflow } from "../core/workflow/commit";
 import { analyzeHistory } from "../core/history/history";
+import { generateChangelog } from "../core/changelog/changelog";
+import { formatLintReport, lintMessages, lintRange } from "../core/lint/lint";
+import { formatSplit, suggestSplit } from "../core/split/split";
+import {
+  hookStatus,
+  installHooks,
+  prepareCommitMessage,
+  uninstallHooks,
+} from "../core/hooks/hooks";
+import { generateSuggestions } from "../core/generator/generate";
+import { appendGitignore, readGitignore, suggestGitignore } from "../core/ignore/ignore";
+import { formatDoctor, runDoctor } from "../core/doctor/doctor";
+import { writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { initConfig, loadConfig } from "../config/load";
 import { suggestMessages } from "../ai/suggest";
 import {
   bold,
+  dim,
   formatAnalysis,
   formatFindings,
   formatHistory,
@@ -18,7 +33,7 @@ import {
   yellow,
 } from "../formatters/text";
 
-const VERSION = "0.2.0";
+const VERSION = "0.3.0";
 
 function printJson(value: unknown): void {
   console.log(JSON.stringify(value, null, 2));
@@ -87,6 +102,7 @@ program
     const result = await suggestMessages(basis, diffText, config, {
       branch: analysis.branch,
       diffText,
+      language: config.defaultLanguage,
     });
     if (opts.json)
       printJson({ basis: basis.length, source: result.source, suggestions: result.messages });
@@ -132,6 +148,202 @@ program
     const report = await analyzeHistory(git, limit);
     if (opts.json) printJson(report);
     else console.log(formatHistory(report));
+  });
+
+program
+  .command("changelog")
+  .description("Generate release notes from Conventional Commits in a ref range")
+  .option("--from <ref>", "exclusive start ref/tag (e.g. v0.2.0)")
+  .option("--to <ref>", "end ref", "HEAD")
+  .option("--release <version>", "version heading", "Unreleased")
+  .option("--date <date>", "release date (YYYY-MM-DD)")
+  .option("-n, --limit <number>", "max commits to read")
+  .option("--json", "machine-readable output")
+  .action(
+    async (opts: {
+      from?: string;
+      to: string;
+      release: string;
+      date?: string;
+      limit?: string;
+      json?: boolean;
+    }) => {
+      const { git } = await openRepository();
+      const limit = opts.limit ? Number(opts.limit) : undefined;
+      if (limit !== undefined && (!Number.isInteger(limit) || limit < 1))
+        throw new Error("--limit must be a positive integer.");
+      const report = await generateChangelog(git, {
+        from: opts.from ?? null,
+        to: opts.to,
+        version: opts.release,
+        date: opts.date ?? null,
+        limit,
+      });
+      if (opts.json) printJson(report);
+      else {
+        process.stdout.write(report.markdown);
+        console.log(dim(`Suggested version bump: ${report.suggestedBump}`));
+      }
+    },
+  );
+
+program
+  .command("lint")
+  .description("Validate commit messages (CI gate for pull requests)")
+  .option("--range <range>", "git range to check, e.g. origin/main..HEAD")
+  .option("-m, --message <message>", "lint a single message")
+  .option("--file <path>", "lint the message in a file (commit-msg hook)")
+  .option("--strict", "treat warnings as failures")
+  .option("--json", "machine-readable output")
+  .action(
+    async (opts: {
+      range?: string;
+      message?: string;
+      file?: string;
+      strict?: boolean;
+      json?: boolean;
+    }) => {
+      const { git, root } = await openRepository();
+      const config = loadConfig(root);
+      const options = { strict: opts.strict, conventional: config.conventionalCommits };
+      let report;
+      if (opts.range) report = await lintRange(git, opts.range, options);
+      else if (opts.message)
+        report = lintMessages([{ id: "message", message: opts.message }], options);
+      else if (opts.file) {
+        const text = readFileSync(opts.file, "utf8")
+          .split("\n")
+          .filter((line) => !line.startsWith("#"))
+          .join("\n")
+          .trim();
+        report = lintMessages([{ id: opts.file, message: text }], options);
+      } else {
+        throw new Error("Pass --range <a..b>, --message <text> or --file <path>.");
+      }
+      if (opts.json) printJson(report);
+      else console.log(formatLintReport(report));
+      if (!report.ok) process.exitCode = 1;
+    },
+  );
+
+program
+  .command("split")
+  .description("Suggest atomic commit groups for unrelated changes (never stages)")
+  .option("--staged", "only consider staged changes")
+  .option("--json", "machine-readable output")
+  .action(async (opts: { staged?: boolean; json?: boolean }) => {
+    const { git, root } = await openRepository();
+    const analysis = await analyzeWithGit(git, root);
+    const basis = opts.staged
+      ? analysis.changes.filter((c) => c.area === "staged")
+      : analysis.changes;
+    const report = suggestSplit(basis, { branch: analysis.branch });
+    if (opts.json) printJson(report);
+    else console.log(formatSplit(report));
+  });
+
+const hook = program
+  .command("hook")
+  .description("Manage Git hooks (prepare-commit-msg suggestion + commit-msg lint)");
+
+hook
+  .command("install")
+  .description("Install CommitPilot hooks (never overwrites foreign hooks)")
+  .option("--dir <path>", "hooks directory (default: core.hooksPath or .git/hooks)")
+  .action(async (opts: { dir?: string }) => {
+    const { git, root } = await openRepository();
+    const result = await installHooks(git, root, { hooksDir: opts.dir });
+    for (const name of result.installed) console.log(green(`Installed ${name}`));
+    for (const skip of result.skipped)
+      console.log(yellow(`Skipped ${skip.name}: ${skip.reason}`));
+    if (result.skipped.length > 0) process.exitCode = 1;
+  });
+
+hook
+  .command("uninstall")
+  .description("Remove hooks CommitPilot installed (foreign hooks stay)")
+  .option("--dir <path>", "hooks directory (default: core.hooksPath or .git/hooks)")
+  .action(async (opts: { dir?: string }) => {
+    const { git, root } = await openRepository();
+    const { removed, kept } = await uninstallHooks(git, root, { hooksDir: opts.dir });
+    for (const name of removed) console.log(green(`Removed ${name}`));
+    for (const name of kept) console.log(yellow(`Kept foreign hook ${name}`));
+    if (removed.length === 0 && kept.length === 0)
+      console.log(yellow("No CommitPilot hooks installed."));
+  });
+
+hook
+  .command("status")
+  .description("Show hook installation status")
+  .option("--dir <path>", "hooks directory (default: core.hooksPath or .git/hooks)")
+  .option("--json", "machine-readable output")
+  .action(async (opts: { dir?: string; json?: boolean }) => {
+    const { git, root } = await openRepository();
+    const statuses = await hookStatus(git, root, { hooksDir: opts.dir });
+    if (opts.json) printJson({ hooks: statuses });
+    else
+      for (const status of statuses)
+        console.log(
+          `${status.name}: ${status.installed ? green("installed") : status.foreign ? yellow("foreign hook present") : "not installed"} (${status.path})`,
+        );
+  });
+
+// Invoked by the prepare-commit-msg hook script, not meant for direct use.
+hook
+  .command("prepare <file> [source]")
+  .description("Fill an empty commit message file with the top suggestion")
+  .action(async (file: string, source?: string) => {
+    try {
+      const { git, root } = await openRepository();
+      const analysis = await analyzeWithGit(git, root);
+      const staged = analysis.changes.filter((c) => c.area === "staged");
+      const diffText = await git.raw(["diff", "--cached"]).catch(() => "");
+      const suggestion =
+        generateSuggestions(staged, { branch: analysis.branch, diffText })[0]?.message ??
+        null;
+      const current = readFileSync(file, "utf8");
+      const { content, filled } = prepareCommitMessage(current, source, suggestion);
+      if (filled) writeFileSync(file, content, "utf8");
+    } catch {
+      // A hook must never block a commit because suggestion failed.
+    }
+  });
+
+program
+  .command("ignore")
+  .description("Suggest .gitignore entries from untracked noise")
+  .option("--write", "append the suggestions to .gitignore")
+  .option("--json", "machine-readable output")
+  .action(async (opts: { write?: boolean; json?: boolean }) => {
+    const { git, root } = await openRepository();
+    const analysis = await analyzeWithGit(git, root);
+    const suggestions = suggestGitignore(analysis.changes, readGitignore(root));
+    const added = opts.write ? appendGitignore(root, suggestions) : [];
+    if (opts.json) printJson({ suggestions, added });
+    else if (suggestions.length === 0)
+      console.log(green("No .gitignore suggestions — untracked files look intentional."));
+    else {
+      console.log(bold("SUGGESTED .GITIGNORE ENTRIES"));
+      for (const s of suggestions)
+        console.log(`  ${s.pattern}  ${dim(`(${s.reason}; ${s.files.length} file(s))`)}`);
+      console.log(
+        added.length > 0
+          ? green(`Added ${added.length} entr${added.length === 1 ? "y" : "ies"} to .gitignore.`)
+          : yellow("Run with --write to append them to .gitignore."),
+      );
+    }
+  });
+
+program
+  .command("doctor")
+  .description("Diagnose runtime, Git identity, config, hooks and AI setup")
+  .option("--json", "machine-readable output")
+  .action(async (opts: { json?: boolean }) => {
+    const { git, root } = await openRepository();
+    const report = await runDoctor(git, root);
+    if (opts.json) printJson(report);
+    else console.log(formatDoctor(report));
+    if (!report.ok) process.exitCode = 1;
   });
 
 program

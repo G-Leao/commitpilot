@@ -37,7 +37,10 @@
     "git-workflow",
     "secret-scanning",
     "ai",
-    "cli-tool"
+    "cli-tool",
+    "changelog",
+    "git-hooks",
+    "commit-lint"
   ],
   "license": "MIT",
   "main": "dist/index.js",
@@ -56,7 +59,7 @@
   },
   "type": "commonjs",
   "types": "dist/index.d.ts",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/G-Leao/commitpilot.git"

@@ -22,6 +22,14 @@ complete history insights, optional AI providers with redacted context and
 local fallback, and release hardening (workflow extraction, expanded tests,
 npm packaging). Remaining: actually publishing to npm.
 
+0.3.0 (workflow expansion) added changelog/release notes with semver bump
+suggestion, a commit-message lint gate for CI, atomic split suggestions,
+safe Git hook management, large/binary staged guards, .gitignore
+suggestions, a doctor command and pt-BR description localization. All of
+them preserve the invariants: analysis is read-only unless the user passes
+an explicit write flag (`ignore --write`, `hook install`), foreign hooks
+are never overwritten, and nothing stages or commits automatically.
+
 ## Technical decisions
 
 1. **Git porcelain formats are the source of truth.** `status --porcelain=v1 -z`

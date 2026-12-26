@@ -69,6 +69,7 @@ export async function runCommitWorkflow(deps: CommitWorkflowDeps): Promise<Commi
     const result = await suggestMessages(staged, diffText, config, {
       branch: analysis.branch,
       diffText,
+      language: config.defaultLanguage,
     });
     log(`\n${bold("SUGGESTED COMMIT MESSAGES")}`);
     result.messages.forEach((m, i) => log(`  ${i + 1}. ${green(m)}`));
