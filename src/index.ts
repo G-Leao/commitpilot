@@ -28,3 +28,5 @@ export { OpenAiCompatibleProvider } from "./ai/providers/openai-compatible";
 export { GeminiProvider } from "./ai/providers/gemini";
 export { runCommitWorkflow } from "./core/workflow/commit";
 export type { CommitOutcome, CommitWorkflowDeps } from "./core/workflow/commit";
+export { buildChangelog, fetchCommits, generateChangelog, parseChangelogCommit, suggestVersionBump } from "./core/changelog/changelog";
+export type { ChangelogCommit, ChangelogEntry, ChangelogReport, VersionBump } from "./core/changelog/changelog";

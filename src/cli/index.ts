@@ -6,10 +6,12 @@ import { openRepository } from "../core/git/repository";
 import { scanStaged } from "../core/security/scan";
 import { runCommitWorkflow } from "../core/workflow/commit";
 import { analyzeHistory } from "../core/history/history";
+import { generateChangelog } from "../core/changelog/changelog";
 import { initConfig, loadConfig } from "../config/load";
 import { suggestMessages } from "../ai/suggest";
 import {
   bold,
+  dim,
   formatAnalysis,
   formatFindings,
   formatHistory,
@@ -133,6 +135,43 @@ program
     if (opts.json) printJson(report);
     else console.log(formatHistory(report));
   });
+
+program
+  .command("changelog")
+  .description("Generate release notes from Conventional Commits in a ref range")
+  .option("--from <ref>", "exclusive start ref/tag (e.g. v0.2.0)")
+  .option("--to <ref>", "end ref", "HEAD")
+  .option("--version <version>", "version heading", "Unreleased")
+  .option("--date <date>", "release date (YYYY-MM-DD)")
+  .option("-n, --limit <number>", "max commits to read")
+  .option("--json", "machine-readable output")
+  .action(
+    async (opts: {
+      from?: string;
+      to: string;
+      version: string;
+      date?: string;
+      limit?: string;
+      json?: boolean;
+    }) => {
+      const { git } = await openRepository();
+      const limit = opts.limit ? Number(opts.limit) : undefined;
+      if (limit !== undefined && (!Number.isInteger(limit) || limit < 1))
+        throw new Error("--limit must be a positive integer.");
+      const report = await generateChangelog(git, {
+        from: opts.from ?? null,
+        to: opts.to,
+        version: opts.version,
+        date: opts.date ?? null,
+        limit,
+      });
+      if (opts.json) printJson(report);
+      else {
+        process.stdout.write(report.markdown);
+        console.log(dim(`Suggested version bump: ${report.suggestedBump}`));
+      }
+    },
+  );
 
 program
   .command("config")
