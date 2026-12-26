@@ -30,3 +30,5 @@ export { runCommitWorkflow } from "./core/workflow/commit";
 export type { CommitOutcome, CommitWorkflowDeps } from "./core/workflow/commit";
 export { buildChangelog, fetchCommits, generateChangelog, parseChangelogCommit, suggestVersionBump } from "./core/changelog/changelog";
 export type { ChangelogCommit, ChangelogEntry, ChangelogReport, VersionBump } from "./core/changelog/changelog";
+export { lintMessage, lintMessages, lintRange, formatLintReport } from "./core/lint/lint";
+export type { LintOptions, LintReport, LintResult } from "./core/lint/lint";

@@ -7,6 +7,8 @@ import { scanStaged } from "../core/security/scan";
 import { runCommitWorkflow } from "../core/workflow/commit";
 import { analyzeHistory } from "../core/history/history";
 import { generateChangelog } from "../core/changelog/changelog";
+import { formatLintReport, lintMessages, lintRange } from "../core/lint/lint";
+import { readFileSync } from "node:fs";
 import { initConfig, loadConfig } from "../config/load";
 import { suggestMessages } from "../ai/suggest";
 import {
@@ -170,6 +172,45 @@ program
         process.stdout.write(report.markdown);
         console.log(dim(`Suggested version bump: ${report.suggestedBump}`));
       }
+    },
+  );
+
+program
+  .command("lint")
+  .description("Validate commit messages (CI gate for pull requests)")
+  .option("--range <range>", "git range to check, e.g. origin/main..HEAD")
+  .option("-m, --message <message>", "lint a single message")
+  .option("--file <path>", "lint the message in a file (commit-msg hook)")
+  .option("--strict", "treat warnings as failures")
+  .option("--json", "machine-readable output")
+  .action(
+    async (opts: {
+      range?: string;
+      message?: string;
+      file?: string;
+      strict?: boolean;
+      json?: boolean;
+    }) => {
+      const { git, root } = await openRepository();
+      const config = loadConfig(root);
+      const options = { strict: opts.strict, conventional: config.conventionalCommits };
+      let report;
+      if (opts.range) report = await lintRange(git, opts.range, options);
+      else if (opts.message)
+        report = lintMessages([{ id: "message", message: opts.message }], options);
+      else if (opts.file) {
+        const text = readFileSync(opts.file, "utf8")
+          .split("\n")
+          .filter((line) => !line.startsWith("#"))
+          .join("\n")
+          .trim();
+        report = lintMessages([{ id: opts.file, message: text }], options);
+      } else {
+        throw new Error("Pass --range <a..b>, --message <text> or --file <path>.");
+      }
+      if (opts.json) printJson(report);
+      else console.log(formatLintReport(report));
+      if (!report.ok) process.exitCode = 1;
     },
   );
 
