@@ -8,6 +8,7 @@ import { runCommitWorkflow } from "../core/workflow/commit";
 import { analyzeHistory } from "../core/history/history";
 import { generateChangelog } from "../core/changelog/changelog";
 import { formatLintReport, lintMessages, lintRange } from "../core/lint/lint";
+import { formatSplit, suggestSplit } from "../core/split/split";
 import { readFileSync } from "node:fs";
 import { initConfig, loadConfig } from "../config/load";
 import { suggestMessages } from "../ai/suggest";
@@ -213,6 +214,22 @@ program
       if (!report.ok) process.exitCode = 1;
     },
   );
+
+program
+  .command("split")
+  .description("Suggest atomic commit groups for unrelated changes (never stages)")
+  .option("--staged", "only consider staged changes")
+  .option("--json", "machine-readable output")
+  .action(async (opts: { staged?: boolean; json?: boolean }) => {
+    const { git, root } = await openRepository();
+    const analysis = await analyzeWithGit(git, root);
+    const basis = opts.staged
+      ? analysis.changes.filter((c) => c.area === "staged")
+      : analysis.changes;
+    const report = suggestSplit(basis, { branch: analysis.branch });
+    if (opts.json) printJson(report);
+    else console.log(formatSplit(report));
+  });
 
 program
   .command("config")
