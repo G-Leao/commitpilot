@@ -25,6 +25,10 @@ export interface CustomSecurityRule {
 export interface SecurityOptions {
   /** Glob patterns (`**`, `*`) for paths to skip entirely. */
   ignorePaths?: string[];
+  /** Warn on staged files larger than this many KiB. 0/undefined disables. */
+  maxFileSizeKb?: number;
+  /** Warn when binary files are staged. */
+  warnOnBinary?: boolean;
   /** Rule ids to disable. */
   disabledRules?: string[];
   /** Project-specific detection rules. */
@@ -95,6 +99,8 @@ export function scanChanges(
   changes: FileChange[],
   stagedDiff: string,
   options: SecurityOptions = {},
+  /** Staged blob sizes in bytes, keyed by path (from the Git index). */
+  sizes: Record<string, number> = {},
 ): SecurityFinding[] {
   const ignore = options.ignorePaths ?? [];
   const disabled = new Set(options.disabledRules ?? []);
@@ -108,6 +114,32 @@ export function scanChanges(
       if (pattern.test(change.path)) {
         findings.push({ severity, rule, path: change.path, message, remediation: REMEDIATION });
       }
+    }
+    const size = sizes[change.path];
+    if (
+      options.maxFileSizeKb &&
+      size !== undefined &&
+      size > options.maxFileSizeKb * 1024 &&
+      !disabled.has("large-file")
+    ) {
+      findings.push({
+        severity: "warning",
+        rule: "large-file",
+        path: change.path,
+        message: `Staged file is ${(size / 1024).toFixed(0)} KiB (limit ${options.maxFileSizeKb} KiB) — large blobs bloat every clone forever`,
+        remediation:
+          "Consider Git LFS, an artifact store, or generating the file at build time. Raise security.maxFileSizeKb if this is intentional.",
+      });
+    }
+    if (options.warnOnBinary && change.binary && !disabled.has("binary-file")) {
+      findings.push({
+        severity: "warning",
+        rule: "binary-file",
+        path: change.path,
+        message: "Binary file staged — it cannot be diffed or reviewed",
+        remediation:
+          "Confirm the binary belongs in history (assets, fixtures). For build output, add it to .gitignore — try `commitpilot ignore`.",
+      });
     }
   }
 
@@ -177,7 +209,20 @@ export async function scanStaged(
   options: SecurityOptions = {},
 ): Promise<SecurityFinding[]> {
   const diff = await git.raw(["diff", "--cached"]).catch(() => "");
-  return scanChanges(changes, diff, options);
+  const sizes: Record<string, number> = {};
+  if (options.maxFileSizeKb) {
+    const staged = changes.filter((c) => c.area === "staged" && c.status !== "deleted");
+    await Promise.all(
+      staged.map(async (change) => {
+        const raw = await git
+          .raw(["cat-file", "-s", `:${change.path}`])
+          .catch(() => "");
+        const size = Number(raw.trim());
+        if (Number.isFinite(size)) sizes[change.path] = size;
+      }),
+    );
+  }
+  return scanChanges(changes, diff, options, sizes);
 }
 
 export function hasCritical(findings: SecurityFinding[]): boolean {

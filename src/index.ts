@@ -36,3 +36,5 @@ export { suggestSplit, formatSplit } from "./core/split/split";
 export type { CommitGroup, SplitReport } from "./core/split/split";
 export { hookStatus, installHooks, uninstallHooks, prepareCommitMessage, resolveHooksDir, HOOK_MARKER, HOOK_NAMES } from "./core/hooks/hooks";
 export type { HookName, HookStatus, HookInstallResult, HookOptions } from "./core/hooks/hooks";
+export { suggestGitignore, readGitignore, appendGitignore } from "./core/ignore/ignore";
+export type { GitignoreSuggestion } from "./core/ignore/ignore";

@@ -16,6 +16,7 @@ import {
   uninstallHooks,
 } from "../core/hooks/hooks";
 import { generateSuggestions } from "../core/generator/generate";
+import { appendGitignore, readGitignore, suggestGitignore } from "../core/ignore/ignore";
 import { writeFileSync } from "node:fs";
 import { readFileSync } from "node:fs";
 import { initConfig, loadConfig } from "../config/load";
@@ -303,6 +304,31 @@ hook
       if (filled) writeFileSync(file, content, "utf8");
     } catch {
       // A hook must never block a commit because suggestion failed.
+    }
+  });
+
+program
+  .command("ignore")
+  .description("Suggest .gitignore entries from untracked noise")
+  .option("--write", "append the suggestions to .gitignore")
+  .option("--json", "machine-readable output")
+  .action(async (opts: { write?: boolean; json?: boolean }) => {
+    const { git, root } = await openRepository();
+    const analysis = await analyzeWithGit(git, root);
+    const suggestions = suggestGitignore(analysis.changes, readGitignore(root));
+    const added = opts.write ? appendGitignore(root, suggestions) : [];
+    if (opts.json) printJson({ suggestions, added });
+    else if (suggestions.length === 0)
+      console.log(green("No .gitignore suggestions — untracked files look intentional."));
+    else {
+      console.log(bold("SUGGESTED .GITIGNORE ENTRIES"));
+      for (const s of suggestions)
+        console.log(`  ${s.pattern}  ${dim(`(${s.reason}; ${s.files.length} file(s))`)}`);
+      console.log(
+        added.length > 0
+          ? green(`Added ${added.length} entr${added.length === 1 ? "y" : "ies"} to .gitignore.`)
+          : yellow("Run with --write to append them to .gitignore."),
+      );
     }
   });
 
