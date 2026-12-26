@@ -1,1 +1,23 @@
-{"ai":{"enabled":false,"provider":null,"timeoutMs":15000},"conventionalCommits":true,"defaultLanguage":"en","history":{"defaultLimit":50},"security":{"blockOnCritical":true,"enabled":true,"ignorePaths":["tests/fixtures/**"]}}
+{
+  "conventionalCommits": true,
+  "defaultLanguage": "en",
+  "ai": {
+    "enabled": false,
+    "provider": null,
+    "model": null,
+    "baseUrl": null,
+    "timeoutMs": 15000
+  },
+  "security": {
+    "enabled": true,
+    "blockOnCritical": true,
+    "ignorePaths": [
+      "tests/fixtures/**"
+    ],
+    "disabledRules": [],
+    "customRules": []
+  },
+  "history": {
+    "defaultLimit": 50
+  }
+}
