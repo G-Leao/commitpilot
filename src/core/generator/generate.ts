@@ -1,6 +1,7 @@
 import { basename, extname } from "node:path";
 import type { FileChange } from "../analyzer/types";
 import { categorize } from "../analyzer/summary";
+import { detectManifestScope, type WorkspacePackage } from "../monorepo/scopes";
 
 export type CommitType =
   | "feat"
@@ -31,6 +32,8 @@ export interface GenerateOptions {
   diffText?: string;
   /** Description language: "en" (default) or "pt-BR". Type/scope stay Conventional. */
   language?: string;
+  /** Workspace packages from manifests; their scope wins over directory names. */
+  packages?: WorkspacePackage[];
 }
 
 const normalize = (p: string) => p.replace(/\\/g, "/");
@@ -114,15 +117,13 @@ function detectType(
   if (all("styles")) return { type: "style", rationale: "only stylesheet files changed" };
 
   const branchType = typeFromBranch(options.branch);
-  if (branchType)
-    return { type: branchType, rationale: `branch name signals ${branchType}` };
+  if (branchType) return { type: branchType, rationale: `branch name signals ${branchType}` };
 
   if (changes.every((c) => c.status === "deleted"))
     return { type: "chore", rationale: "files were only removed" };
   const added = changes.filter((c) => c.status === "added" || c.status === "untracked");
   const sourceAdded = added.filter((c) => categorize(c.path) === "source");
-  if (sourceAdded.length > 0)
-    return { type: "feat", rationale: "new source files were added" };
+  if (sourceAdded.length > 0) return { type: "feat", rationale: "new source files were added" };
   if (added.length > 0) return { type: "feat", rationale: "new files were added" };
   if (changes.some((c) => c.status === "renamed"))
     return { type: "refactor", rationale: "files were renamed/moved" };
@@ -181,7 +182,9 @@ export function generateSuggestions(
 ): CommitSuggestion[] {
   if (changes.length === 0) return [];
   const { type, rationale } = detectType(changes, options);
-  const scope = detectScope(changes);
+  const scope =
+    (options.packages ? detectManifestScope(changes, options.packages) : null) ??
+    detectScope(changes);
   const description = describe(changes, type, options.language);
   const { breaking, evidence } = detectBreaking(options.diffText);
   const build = (
@@ -202,13 +205,17 @@ export function generateSuggestions(
   const suggestions = [build(type, scope, description, rationale)];
   if (scope) suggestions.push(build(type, null, description, "same change, without scope"));
   const alt: CommitType =
-    type === "feat" ? "refactor" : type === "fix" ? "refactor" : type === "refactor" ? "feat" : "chore";
+    type === "feat"
+      ? "refactor"
+      : type === "fix"
+        ? "refactor"
+        : type === "refactor"
+          ? "feat"
+          : "chore";
   const altDescription = describe(changes, alt, options.language);
   suggestions.push(build(alt, scope, altDescription, "alternative type if the intent differs"));
   // Deduplicate identical messages while keeping order.
-  return suggestions.filter(
-    (s, i) => suggestions.findIndex((o) => o.message === s.message) === i,
-  );
+  return suggestions.filter((s, i) => suggestions.findIndex((o) => o.message === s.message) === i);
 }
 
 export interface MessageIssue {

@@ -1,17 +1,12 @@
 import type { SimpleGit } from "simple-git";
 import { suggestMessages } from "../../ai/suggest";
 import type { CommitPilotConfig } from "../../config/schema";
-import {
-  bold,
-  formatAnalysis,
-  formatFindings,
-  green,
-  red,
-  yellow,
-} from "../../formatters/text";
+import { bold, formatAnalysis, formatFindings, green, red, yellow } from "../../formatters/text";
 import { analyzeWithGit } from "../analyzer/analyze";
 import { validateMessage } from "../generator/generate";
 import { hasCritical, scanStaged } from "../security/scan";
+import type { WorkspacePackage } from "../monorepo/scopes";
+import { applyBodyTemplate } from "../templates/body";
 
 export type CommitOutcome =
   | { status: "committed"; message: string; commit: string }
@@ -28,6 +23,8 @@ export interface CommitWorkflowDeps {
   log: (line: string) => void;
   /** Skip suggestion picking and use this message (still confirms). */
   message?: string;
+  /** Workspace packages for manifest scopes, discovered by the caller. */
+  packages?: WorkspacePackage[];
 }
 
 /**
@@ -70,6 +67,7 @@ export async function runCommitWorkflow(deps: CommitWorkflowDeps): Promise<Commi
       branch: analysis.branch,
       diffText,
       language: config.defaultLanguage,
+      packages: deps.packages,
     });
     log(`\n${bold("SUGGESTED COMMIT MESSAGES")}`);
     result.messages.forEach((m, i) => log(`  ${i + 1}. ${green(m)}`));
@@ -77,8 +75,7 @@ export async function runCommitWorkflow(deps: CommitWorkflowDeps): Promise<Commi
       log(yellow(`Local generator used: ${result.fallbackReason}.`));
     const choice = await ask("\nPick a suggestion number, or type your own message: ");
     const index = Number(choice) - 1;
-    message =
-      Number.isInteger(index) && result.messages[index] ? result.messages[index] : choice;
+    message = Number.isInteger(index) && result.messages[index] ? result.messages[index] : choice;
     if (message) {
       const edited = await ask(`Edit message (Enter to keep "${message}"): `);
       if (edited) message = edited;
@@ -88,9 +85,16 @@ export async function runCommitWorkflow(deps: CommitWorkflowDeps): Promise<Commi
     log(yellow("Empty message. Cancelled — nothing was committed."));
     return { status: "cancelled", reason: "empty message" };
   }
+  // A configured body template fills in the body, but only when the chosen
+  // message has none: a body written by hand always wins.
+  message = applyBodyTemplate(message, config.commit.bodyTemplate, {
+    branch: analysis.branch,
+    files: staged.map((c) => c.path),
+    additions: staged.reduce((sum, c) => sum + c.additions, 0),
+    deletions: staged.reduce((sum, c) => sum + c.deletions, 0),
+  });
 
-  for (const issue of validateMessage(message))
-    log(yellow(`  ${issue.level}: ${issue.message}`));
+  for (const issue of validateMessage(message)) log(yellow(`  ${issue.level}: ${issue.message}`));
   const confirm = await ask(`\nCommit with message:\n  ${message}\nConfirm? [y/N] `);
   if (!/^y(es)?$/i.test(confirm)) {
     log(yellow("Cancelled — nothing was committed."));

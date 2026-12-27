@@ -2,6 +2,7 @@ import { categorize, type ChangeCategory } from "../analyzer/summary";
 import type { FileChange } from "../analyzer/types";
 import { detectScope, generateSuggestions } from "../generator/generate";
 import { isNoisePath } from "../ignore/ignore";
+import { detectManifestScope, packageForPath, type WorkspacePackage } from "../monorepo/scopes";
 
 export interface CommitGroup {
   /** Grouping key, e.g. "auth:source" or "docs". */
@@ -39,17 +40,17 @@ function quote(path: string): string {
  */
 export function suggestSplit(
   changes: FileChange[],
-  options: { branch?: string | null } = {},
+  options: { branch?: string | null; packages?: WorkspacePackage[] } = {},
 ): SplitReport {
   const excludedNoise = changes
     .filter((c) => c.area === "untracked" && isNoisePath(c.path))
     .map((c) => c.path);
-  const usable = changes.filter(
-    (c) => c.status !== "unmerged" && !excludedNoise.includes(c.path),
-  );
+  const usable = changes.filter((c) => c.status !== "unmerged" && !excludedNoise.includes(c.path));
   const byKey = new Map<string, FileChange[]>();
   for (const change of usable) {
-    const scope = detectScope([change]);
+    const scope =
+      (options.packages ? packageForPath(change.path, options.packages)?.scope : null) ??
+      detectScope([change]);
     const category = categorize(change.path);
     // Docs/tests/ci/build travel together regardless of scope; source and
     // config split by scope so unrelated features stay apart.
@@ -65,8 +66,13 @@ export function suggestSplit(
   const groups: CommitGroup[] = [...byKey.entries()]
     .map(([key, files]) => {
       const category = categorize(files[0].path);
-      const scope = detectScope(files);
-      const suggestion = generateSuggestions(files, { branch: options.branch })[0];
+      const scope =
+        (options.packages ? detectManifestScope(files, options.packages) : null) ??
+        detectScope(files);
+      const suggestion = generateSuggestions(files, {
+        branch: options.branch,
+        packages: options.packages,
+      })[0];
       return {
         key,
         scope,
@@ -103,9 +109,7 @@ export function formatSplit(report: SplitReport): string {
     );
   lines.push("");
   report.groups.forEach((group, i) => {
-    lines.push(
-      `${i + 1}. ${group.suggestedMessage}  (+${group.additions} -${group.deletions})`,
-    );
+    lines.push(`${i + 1}. ${group.suggestedMessage}  (+${group.additions} -${group.deletions})`);
     for (const file of group.files) lines.push(`     ${file}`);
     lines.push(`   ${group.stageCommand}`, "");
   });

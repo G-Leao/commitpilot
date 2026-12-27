@@ -7,7 +7,12 @@ export type {
   RepositoryAnalysis,
 } from "./core/analyzer/types";
 export { openRepository, NotARepositoryError } from "./core/git/repository";
-export { generateSuggestions, validateMessage, detectBreaking, detectScope } from "./core/generator/generate";
+export {
+  generateSuggestions,
+  validateMessage,
+  detectBreaking,
+  detectScope,
+} from "./core/generator/generate";
 export type { GenerateOptions, MessageIssue } from "./core/generator/generate";
 export { summarizeChanges, categorize } from "./core/analyzer/summary";
 export type { ChangeNarrative, ChangeCategory } from "./core/analyzer/summary";
@@ -28,15 +33,70 @@ export { OpenAiCompatibleProvider } from "./ai/providers/openai-compatible";
 export { GeminiProvider } from "./ai/providers/gemini";
 export { runCommitWorkflow } from "./core/workflow/commit";
 export type { CommitOutcome, CommitWorkflowDeps } from "./core/workflow/commit";
-export { buildChangelog, fetchCommits, generateChangelog, parseChangelogCommit, suggestVersionBump } from "./core/changelog/changelog";
-export type { ChangelogCommit, ChangelogEntry, ChangelogReport, VersionBump } from "./core/changelog/changelog";
+export {
+  buildChangelog,
+  fetchCommits,
+  generateChangelog,
+  parseChangelogCommit,
+  suggestVersionBump,
+} from "./core/changelog/changelog";
+export type {
+  ChangelogCommit,
+  ChangelogEntry,
+  ChangelogReport,
+  VersionBump,
+} from "./core/changelog/changelog";
 export { lintMessage, lintMessages, lintRange, formatLintReport } from "./core/lint/lint";
 export type { LintOptions, LintReport, LintResult } from "./core/lint/lint";
 export { suggestSplit, formatSplit } from "./core/split/split";
 export type { CommitGroup, SplitReport } from "./core/split/split";
-export { hookStatus, installHooks, uninstallHooks, prepareCommitMessage, resolveHooksDir, HOOK_MARKER, HOOK_NAMES } from "./core/hooks/hooks";
+export {
+  hookStatus,
+  installHooks,
+  uninstallHooks,
+  prepareCommitMessage,
+  resolveHooksDir,
+  HOOK_MARKER,
+  HOOK_NAMES,
+} from "./core/hooks/hooks";
 export type { HookName, HookStatus, HookInstallResult, HookOptions } from "./core/hooks/hooks";
-export { suggestGitignore, readGitignore, appendGitignore, isNoisePath } from "./core/ignore/ignore";
+export {
+  suggestGitignore,
+  readGitignore,
+  appendGitignore,
+  isNoisePath,
+} from "./core/ignore/ignore";
 export type { GitignoreSuggestion } from "./core/ignore/ignore";
 export { runDoctor, formatDoctor } from "./core/doctor/doctor";
+export {
+  applyBodyTemplate,
+  parseSubject,
+  renderBodyTemplate,
+  BODY_TEMPLATE_PLACEHOLDERS,
+} from "./core/templates/body";
+export type { BodyTemplateContext, ParsedSubject } from "./core/templates/body";
+export {
+  discoverWorkspacePackages,
+  detectManifestScope,
+  expandWorkspacePattern,
+  packageForPath,
+  scopeFromPackageName,
+  workspacePatterns,
+} from "./core/monorepo/scopes";
+export type { WorkspacePackage } from "./core/monorepo/scopes";
+export {
+  findCodeowners,
+  formatReviewers,
+  matchesCodeownersPattern,
+  ownersForPath,
+  parseCodeowners,
+  suggestReviewers,
+} from "./core/reviewers/codeowners";
+export type {
+  CodeownersRule,
+  ReviewerSuggestion,
+  ReviewersReport,
+} from "./core/reviewers/codeowners";
+export { executeUndo, formatUndoPlan, planUndo } from "./core/undo/undo";
+export type { UndoMode, UndoOptions, UndoPlan, UndoResult } from "./core/undo/undo";
 export type { DoctorCheck, DoctorReport, CheckStatus } from "./core/doctor/doctor";

@@ -37,6 +37,13 @@ export const configSchema = z
       })
       .default({}),
     history: z.object({ defaultLimit: z.number().int().min(1).max(1000).default(50) }).default({}),
+    commit: z
+      .object({
+        // Body template with {{placeholder}} slots, applied only when the
+        // chosen message has no body yet. Null disables it.
+        bodyTemplate: z.string().max(4000).nullable().default(null),
+      })
+      .default({}),
   })
   .strict();
 

@@ -4,6 +4,39 @@ All notable changes to CommitPilot are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+Workflow depth: commit body templates, monorepo scopes from workspace
+manifests, CODEOWNERS reviewer suggestions and guided undo.
+
+### Added
+
+- **Commit body templates**: `commit.bodyTemplate` in `.commitpilot.json`
+  takes `{{placeholder}}` slots (`type`, `scope`, `description`, `subject`,
+  `branch`, `files`, `fileList`, `fileCount`, `additions`, `deletions`,
+  `breaking`, `breakingFooter`). The interactive commit, the
+  `prepare-commit-msg` hook and the new `generate --body` flag apply it,
+  but only when the chosen message has no body yet. Unknown placeholders
+  stay visible instead of disappearing.
+- **Monorepo scopes from workspace manifests**: packages are discovered
+  from npm/yarn `workspaces`, `pnpm-workspace.yaml` and `lerna.json`
+  (literal paths, `*` segments and trailing `/**`), and the owning package
+  name wins over the directory-name guess in `generate`, `split`, `commit`
+  and the hooks. Broken or missing manifests simply mean no manifest
+  scopes.
+- **`commitpilot reviewers`**: reads CODEOWNERS in the GitHub lookup order
+  (`.github/CODEOWNERS`, `CODEOWNERS`, `docs/CODEOWNERS`), applies
+  last-match-wins per changed file (including explicit unsets), and
+  reports suggested reviewers plus uncovered files. `--staged` and
+  `--json` supported. Report only: nothing is requested or posted.
+- **`commitpilot undo`**: guided undo of the last commit. Shows the exact
+  plan, asks for confirmation, and only ever runs `git reset --soft`
+  (default, changes stay staged) or `--mixed` (changes stay unstaged).
+  Refuses an empty repository, the root commit, merge commits and commits
+  already on a remote-tracking branch, unless `--force` is passed after
+  the force-push warning. `--json` prints the plan without changing
+  anything, unless `--yes` is also passed. Never a hard reset.
+
 ## [0.3.0] - 2026-12-26
 
 Workflow expansion: changelog, CI lint gate, atomic split, Git hooks,
