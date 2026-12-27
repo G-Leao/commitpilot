@@ -30,6 +30,16 @@ them preserve the invariants: analysis is read-only unless the user passes
 an explicit write flag (`ignore --write`, `hook install`), foreign hooks
 are never overwritten, and nothing stages or commits automatically.
 
+The next release (workflow depth) adds commit body templates
+(`commit.bodyTemplate`, applied only to messages without a body),
+monorepo scopes read from workspace manifests (npm/yarn workspaces,
+pnpm-workspace.yaml, lerna.json), CODEOWNERS reviewer suggestions with
+GitHub last-match-wins semantics, and guided undo that only ever runs a
+soft or mixed reset after a shown plan and confirmation, refusing root,
+merge and already-pushed commits. The same invariants hold: templates and
+manifests are read-only inputs, reviewers only reports, and undo never
+discards working-tree changes.
+
 ## Technical decisions
 
 1. **Git porcelain formats are the source of truth.** `status --porcelain=v1 -z`

@@ -18,6 +18,10 @@ import {
 import { generateSuggestions } from "../core/generator/generate";
 import { appendGitignore, readGitignore, suggestGitignore } from "../core/ignore/ignore";
 import { formatDoctor, runDoctor } from "../core/doctor/doctor";
+import { discoverWorkspacePackages } from "../core/monorepo/scopes";
+import { applyBodyTemplate } from "../core/templates/body";
+import { findCodeowners, formatReviewers, suggestReviewers } from "../core/reviewers/codeowners";
+import { executeUndo, formatUndoPlan, planUndo } from "../core/undo/undo";
 import { writeFileSync } from "node:fs";
 import { readFileSync } from "node:fs";
 import { initConfig, loadConfig } from "../config/load";
@@ -91,7 +95,8 @@ program
   .option("--json", "machine-readable output")
   .option("--all", "consider all changes, not only staged")
   .option("--ai", "use the configured AI provider (falls back to local)")
-  .action(async (opts: { json?: boolean; all?: boolean; ai?: boolean }) => {
+  .option("--body", "apply the configured commit.bodyTemplate to each suggestion")
+  .action(async (opts: { json?: boolean; all?: boolean; ai?: boolean; body?: boolean }) => {
     const { git, root } = await openRepository();
     const analysis = await analyzeWithGit(git, root);
     const staged = analysis.changes.filter((c) => c.area === "staged");
@@ -103,14 +108,26 @@ program
       branch: analysis.branch,
       diffText,
       language: config.defaultLanguage,
+      packages: discoverWorkspacePackages(root),
     });
-    if (opts.json)
-      printJson({ basis: basis.length, source: result.source, suggestions: result.messages });
+    const messages = opts.body
+      ? result.messages.map((m) =>
+          applyBodyTemplate(m, config.commit.bodyTemplate, {
+            branch: analysis.branch,
+            files: basis.map((c) => c.path),
+            additions: basis.reduce((sum, c) => sum + c.additions, 0),
+            deletions: basis.reduce((sum, c) => sum + c.deletions, 0),
+          }),
+        )
+      : result.messages;
+    if (opts.body && !config.commit.bodyTemplate)
+      console.log(yellow("No commit.bodyTemplate configured; showing subjects only."));
+    if (opts.json) printJson({ basis: basis.length, source: result.source, suggestions: messages });
     else {
       if (staged.length === 0 && analysis.changes.length > 0)
         console.log(yellow("Nothing staged — suggestions based on all changes."));
       console.log(bold("SUGGESTED COMMIT MESSAGES"));
-      result.messages.forEach((m, i) => console.log(`  ${i + 1}. ${green(m)}`));
+      messages.forEach((m, i) => console.log(`  ${i + 1}. ${green(m)}`));
       if (result.source === "local" && opts.ai && result.fallbackReason)
         console.log(yellow(`Local generator used: ${result.fallbackReason}.`));
     }
@@ -237,7 +254,10 @@ program
     const basis = opts.staged
       ? analysis.changes.filter((c) => c.area === "staged")
       : analysis.changes;
-    const report = suggestSplit(basis, { branch: analysis.branch });
+    const report = suggestSplit(basis, {
+      branch: analysis.branch,
+      packages: discoverWorkspacePackages(root),
+    });
     if (opts.json) printJson(report);
     else console.log(formatSplit(report));
   });
@@ -254,8 +274,7 @@ hook
     const { git, root } = await openRepository();
     const result = await installHooks(git, root, { hooksDir: opts.dir });
     for (const name of result.installed) console.log(green(`Installed ${name}`));
-    for (const skip of result.skipped)
-      console.log(yellow(`Skipped ${skip.name}: ${skip.reason}`));
+    for (const skip of result.skipped) console.log(yellow(`Skipped ${skip.name}: ${skip.reason}`));
     if (result.skipped.length > 0) process.exitCode = 1;
   });
 
@@ -298,9 +317,21 @@ hook
       const analysis = await analyzeWithGit(git, root);
       const staged = analysis.changes.filter((c) => c.area === "staged");
       const diffText = await git.raw(["diff", "--cached"]).catch(() => "");
-      const suggestion =
-        generateSuggestions(staged, { branch: analysis.branch, diffText })[0]?.message ??
-        null;
+      const config = loadConfig(root);
+      const top = generateSuggestions(staged, {
+        branch: analysis.branch,
+        diffText,
+        language: config.defaultLanguage,
+        packages: discoverWorkspacePackages(root),
+      })[0]?.message;
+      const suggestion = top
+        ? applyBodyTemplate(top, config.commit.bodyTemplate, {
+            branch: analysis.branch,
+            files: staged.map((c) => c.path),
+            additions: staged.reduce((sum, c) => sum + c.additions, 0),
+            deletions: staged.reduce((sum, c) => sum + c.deletions, 0),
+          })
+        : null;
       const current = readFileSync(file, "utf8");
       const { content, filled } = prepareCommitMessage(current, source, suggestion);
       if (filled) writeFileSync(file, content, "utf8");
@@ -383,9 +414,81 @@ program
       ask,
       log: (line) => console.log(line),
       message: opts.message,
+      packages: discoverWorkspacePackages(root),
     });
-    if (outcome.status === "nothing-staged" || outcome.status === "conflict" || outcome.status === "blocked")
+    if (
+      outcome.status === "nothing-staged" ||
+      outcome.status === "conflict" ||
+      outcome.status === "blocked"
+    )
       process.exitCode = 1;
+  });
+
+program
+  .command("reviewers")
+  .description("Suggest reviewers for the current changes from CODEOWNERS")
+  .option("--staged", "only consider staged changes")
+  .option("--json", "machine-readable output")
+  .action(async (opts: { staged?: boolean; json?: boolean }) => {
+    const { git, root } = await openRepository();
+    const analysis = await analyzeWithGit(git, root);
+    const basis = opts.staged
+      ? analysis.changes.filter((c) => c.area === "staged")
+      : analysis.changes;
+    const codeowners = findCodeowners(root);
+    const report = suggestReviewers(
+      basis,
+      codeowners?.rules ?? [],
+      codeowners?.relativePath ?? null,
+    );
+    if (opts.json) printJson(report);
+    else console.log(formatReviewers(report));
+    if (!codeowners) process.exitCode = 1;
+  });
+
+program
+  .command("undo")
+  .description("Undo the last commit, keeping its changes (never a hard reset)")
+  .option("--mixed", "keep changes unstaged instead of staged")
+  .option("--force", "allow undoing a commit already on a remote-tracking branch")
+  .option("--yes", "skip the confirmation prompt")
+  .option("--json", "machine-readable output (plan only, unless --yes is also passed)")
+  .action(async (opts: { mixed?: boolean; force?: boolean; yes?: boolean; json?: boolean }) => {
+    const { git } = await openRepository();
+    const options = {
+      mode: opts.mixed ? ("mixed" as const) : ("soft" as const),
+      force: opts.force,
+    };
+    const plan = await planUndo(git, options);
+    if (!plan.canUndo) {
+      if (opts.json) printJson(plan);
+      else console.log(formatUndoPlan(plan));
+      process.exitCode = 1;
+      return;
+    }
+    if (opts.json && !opts.yes) {
+      printJson(plan);
+      return;
+    }
+    if (!opts.yes) {
+      console.log(formatUndoPlan(plan));
+      const confirm = await ask("\nUndo this commit? [y/N] ");
+      if (!/^y(es)?$/i.test(confirm)) {
+        console.log(yellow("Cancelled. Nothing was changed."));
+        return;
+      }
+    }
+    const result = await executeUndo(git, options);
+    if (opts.json) printJson(result);
+    else
+      console.log(
+        green(
+          `Undid ${result.undone.sha.slice(0, 7)} ${result.undone.subject}. ` +
+            (plan.mode === "soft"
+              ? "Its changes are staged again."
+              : "Its changes are back in the working tree, unstaged."),
+        ),
+      );
   });
 
 program

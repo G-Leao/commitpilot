@@ -11,9 +11,7 @@
   "security": {
     "enabled": true,
     "blockOnCritical": true,
-    "ignorePaths": [
-      "tests/fixtures/**"
-    ],
+    "ignorePaths": ["tests/fixtures/**"],
     "disabledRules": [],
     "customRules": [],
     "maxFileSizeKb": 1024,
@@ -21,5 +19,8 @@
   },
   "history": {
     "defaultLimit": 50
+  },
+  "commit": {
+    "bodyTemplate": "Why: {{description}}\n\nFiles:\n{{files}}\n\n{{breakingFooter}}"
   }
 }

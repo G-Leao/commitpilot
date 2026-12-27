@@ -12,10 +12,12 @@ It never stages files for you and never commits without your explicit
 confirmation. AI is optional: the tool is fully usable offline with a
 deterministic local generator, and no API key is required.
 
-> Status: **0.3.0 — six specification phases plus workflow expansion.**
+> Status: **0.3.0, six specification phases plus workflow expansion.**
 > Analyzer, summaries, generator, security scan, history, changelog, CI lint
 > gate, atomic split, Git hooks, staged guards, doctor and optional AI
-> providers work today. Not yet published to npm; install from source.
+> providers work today. The next release adds commit body templates,
+> monorepo scopes from workspace manifests, CODEOWNERS reviewer suggestions
+> and guided undo. Not yet published to npm; install from source.
 
 ## The problem
 
@@ -68,8 +70,29 @@ the change deserves.
   the security scan; `ignore` suggests entries from untracked noise.
 - **Doctor + pt-BR** — `doctor` diagnoses runtime/identity/config/hooks/AI
   with concrete fixes; `"defaultLanguage": "pt-BR"` localizes descriptions.
+- **Commit body templates** (next release): set `commit.bodyTemplate` with
+  `{{placeholder}}` slots (`{{description}}`, `{{files}}`, `{{branch}}`,
+  `{{breakingFooter}}`, and more) and the interactive commit, the
+  `prepare-commit-msg` hook and `generate --body` fill in the body. A body
+  you wrote by hand always wins; the template only fills an empty one.
+- **Monorepo scopes from manifests** (next release): workspace packages are
+  discovered from npm/yarn `workspaces`, `pnpm-workspace.yaml` and
+  `lerna.json`, and the owning package name (for example `@acme/identity`
+  becomes scope `identity`) beats the directory-name guess in `generate`,
+  `split`, `commit` and the hooks.
+- **Reviewer suggestions** (next release): `reviewers` reads CODEOWNERS
+  (`.github/CODEOWNERS`, then `CODEOWNERS`, then `docs/CODEOWNERS`), applies
+  last-match-wins per changed file like GitHub, and lists who should review
+  what, plus the files nobody owns. It only reports; it requests nothing.
+- **Guided undo** (next release): `undo` removes the last commit with
+  `git reset --soft` (changes stay staged) or `--mixed` (changes stay
+  unstaged), after showing the exact plan and asking for confirmation. It
+  refuses the root commit, merge commits and commits already on a
+  remote-tracking branch (unless you pass `--force`), and it never runs a
+  hard reset.
 - **`--json` output** on `scan`, `generate`, `security`, `history`,
-  `changelog`, `lint`, `split`, `ignore`, `doctor` and `config`.
+  `changelog`, `lint`, `split`, `ignore`, `doctor`, `reviewers`, `undo`
+  (plan only, unless `--yes` is also passed) and `config`.
 
 ## Installation
 
@@ -102,6 +125,8 @@ commitpilot split       # atomic commit groups for mixed changes
 commitpilot hook install  # prepare-commit-msg + commit-msg hooks
 commitpilot ignore      # .gitignore suggestions (--write to append)
 commitpilot doctor      # diagnose runtime, identity, config, hooks, AI
+commitpilot reviewers   # who should review these changes (CODEOWNERS)
+commitpilot undo        # undo last commit, keep its changes (never --hard)
 commitpilot commit      # interactive workflow (staged only, always confirms)
 commitpilot init        # create .commitpilot.json
 commitpilot config      # show effective configuration
@@ -150,9 +175,19 @@ validated with Zod. API keys are never stored in this file.
     "disabledRules": [],
     "customRules": []
   },
-  "history": { "defaultLimit": 50 }
+  "history": { "defaultLimit": 50 },
+  "commit": { "bodyTemplate": null }
 }
 ```
+
+Set `commit.bodyTemplate` to a string with `{{placeholder}}` slots to give
+every commit a body, for example
+`"Why: {{description}}\n\nFiles:\n{{files}}\n\n{{breakingFooter}}"`.
+Available placeholders: `type`, `scope`, `description`, `subject`, `branch`,
+`files` (a bullet list), `fileList`, `fileCount`, `additions`, `deletions`,
+`breaking` and `breakingFooter`. Unknown placeholders stay visible in the
+confirmation prompt instead of disappearing, and a message that already has
+a body is never rewritten.
 
 Set `security.blockOnCritical: true` to make `commitpilot commit` refuse to
 commit when the scan finds critical issues. `ignorePaths` accepts globs
@@ -190,6 +225,10 @@ src/
 │   ├── split/      atomic commit group suggestions
 │   ├── hooks/      prepare-commit-msg / commit-msg hook management
 │   ├── ignore/     .gitignore suggestions from untracked noise
+│   ├── templates/  commit body templates with placeholders
+│   ├── monorepo/   workspace package discovery for manifest scopes
+│   ├── reviewers/  CODEOWNERS parsing and reviewer suggestions
+│   ├── undo/       guided undo of the last commit (never a hard reset)
 │   └── doctor/     environment diagnostics
 ├── ai/             optional providers (OpenAI-compatible, Gemini), safe context, fallback
 ├── config/         .commitpilot.json schema (Zod) and loading
@@ -234,9 +273,11 @@ confirmation, never print secrets, never require AI.
 6. **Release** ✅ tests, docs, packaging — npm publishing is the remaining step
 7. **Workflow expansion (0.3.0)** ✅ changelog, lint gate, atomic split,
    Git hooks, staged guards, .gitignore help, doctor, pt-BR descriptions
+8. **Workflow depth (next release)** ✅ commit body templates, monorepo
+   scopes from workspace manifests, CODEOWNERS reviewer suggestions,
+   guided undo
 
-Next: publish to npm, editor integration, monorepo-aware scopes from
-workspace manifests, and commit body templates.
+Next: publish to npm and editor integration.
 
 ## License
 
