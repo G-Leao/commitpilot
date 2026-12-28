@@ -5,7 +5,7 @@
 CommitPilot is a Git workflow assistant that analyzes what you actually
 changed, suggests meaningful [Conventional Commit](https://www.conventionalcommits.org/)
 messages, warns about sensitive files before they enter history, and reports
-on the consistency of your commit log — all inside your existing repository,
+on the consistency of your commit log, all inside your existing repository,
 without changing how you use Git.
 
 It never stages files for you and never commits without your explicit
@@ -15,7 +15,7 @@ deterministic local generator, and no API key is required.
 > Status: **0.3.0, six specification phases plus workflow expansion.**
 > Analyzer, summaries, generator, security scan, history, changelog, CI lint
 > gate, atomic split, Git hooks, staged guards, doctor and optional AI
-> providers work today. The next release adds commit body templates,
+> providers work today. The current version includes commit body templates,
 > monorepo scopes from workspace manifests, CODEOWNERS reviewer suggestions
 > and guided undo. Not yet published to npm; install from source.
 
@@ -24,67 +24,67 @@ deterministic local generator, and no API key is required.
 Commit history is documentation your future self actually reads. In practice
 it fills up with `update`, `fix` and `wip`, secrets slip into staged diffs,
 and nobody notices until the log is useless. CommitPilot inspects the real
-diff — staged vs. unstaged vs. untracked — and helps you write the commit
+diff, staged vs. unstaged vs. untracked, and helps you write the commit
 the change deserves.
 
 ## Features
 
-- **Change analyzer** — staged, unstaged and untracked files separated;
+- **Change analyzer**: staged, unstaged and untracked files separated;
   added / modified / deleted / renamed detection; line counts from Git's own
   diff; extension breakdown; merge-conflict detection; binary awareness.
-- **Change summary** — `scan` narrates the main changes by category
+- **Change summary**: `scan` narrates the main changes by category
   (source, tests, docs, CI, build, config, assets), touched areas and net
   line change, grounded only in the actual file list.
-- **Message generator** — Conventional Commit suggestions inferred from the
+- **Message generator**: Conventional Commit suggestions inferred from the
   change itself (docs-only → `docs:`, new files → `feat:`, workflows →
   `ci:`, scope from the touched directory or monorepo package, intent from
   the branch name). Breaking changes are marked (`!`) only with diff
   evidence. It never invents functionality that is not in the diff.
-- **Security scan** — flags staged `.env` files, private keys, credential
+- **Security scan**: flags staged `.env` files, private keys, credential
   files/directories and database dumps, plus secret patterns in the staged
   diff (AWS/GitHub/Google/Slack/Stripe keys, JWTs, connection strings with
   embedded passwords, hardcoded assignments). Configurable via
   `ignorePaths`, `disabledRules` and `customRules`. Findings are always
   redacted; secret values are never printed, and the scan never deletes,
   modifies or unstages anything.
-- **History report** — Conventional Commits compliance, types, scopes,
+- **History report**: Conventional Commits compliance, types, scopes,
   breaking/merge counts, weekly frequency, per-author compliance,
   vague-message detection and actionable suggestions.
-- **Interactive commit** — summary → security scan → pick or edit a message →
+- **Interactive commit**: summary → security scan → pick or edit a message →
   validation warnings → explicit confirmation → commit. Cancellation
   commits nothing.
-- **Optional AI** — OpenAI-compatible and Gemini providers behind one
+- **Optional AI**: OpenAI-compatible and Gemini providers behind one
   interface, with redacted context, timeouts and a deterministic local
   fallback. Fully usable with AI disabled; no API key required.
-- **Changelog / release notes** — `changelog --from v0.2.0` groups
+- **Changelog / release notes**: `changelog --from v0.2.0` groups
   Conventional Commits by type, surfaces breaking changes and suggests the
   semver bump.
-- **CI lint gate** — `lint --range origin/main..HEAD` fails the build on
+- **CI lint gate**: `lint --range origin/main..HEAD` fails the build on
   non-conventional or vague commit messages (`--strict` for warnings too).
-- **Atomic split** — `split` groups mixed changes into reviewable commit
+- **Atomic split**: `split` groups mixed changes into reviewable commit
   candidates with a suggested message and staging command per group.
-- **Git hooks** — `hook install` adds `prepare-commit-msg` (fills an empty
+- **Git hooks**: `hook install` adds `prepare-commit-msg` (fills an empty
   message with the top suggestion) and `commit-msg` (lints it). Foreign
   hooks are never overwritten.
-- **Staged guards + .gitignore help** — large/binary staged files warn in
+- **Staged guards + .gitignore help**: large/binary staged files warn in
   the security scan; `ignore` suggests entries from untracked noise.
-- **Doctor + pt-BR** — `doctor` diagnoses runtime/identity/config/hooks/AI
+- **Doctor + pt-BR**: `doctor` diagnoses runtime/identity/config/hooks/AI
   with concrete fixes; `"defaultLanguage": "pt-BR"` localizes descriptions.
-- **Commit body templates** (next release): set `commit.bodyTemplate` with
+- **Commit body templates**: set `commit.bodyTemplate` with
   `{{placeholder}}` slots (`{{description}}`, `{{files}}`, `{{branch}}`,
   `{{breakingFooter}}`, and more) and the interactive commit, the
   `prepare-commit-msg` hook and `generate --body` fill in the body. A body
   you wrote by hand always wins; the template only fills an empty one.
-- **Monorepo scopes from manifests** (next release): workspace packages are
+- **Monorepo scopes from manifests**: workspace packages are
   discovered from npm/yarn `workspaces`, `pnpm-workspace.yaml` and
   `lerna.json`, and the owning package name (for example `@acme/identity`
   becomes scope `identity`) beats the directory-name guess in `generate`,
   `split`, `commit` and the hooks.
-- **Reviewer suggestions** (next release): `reviewers` reads CODEOWNERS
+- **Reviewer suggestions**: `reviewers` reads CODEOWNERS
   (`.github/CODEOWNERS`, then `CODEOWNERS`, then `docs/CODEOWNERS`), applies
   last-match-wins per changed file like GitHub, and lists who should review
   what, plus the files nobody owns. It only reports; it requests nothing.
-- **Guided undo** (next release): `undo` removes the last commit with
+- **Guided undo**: `undo` removes the last commit with
   `git reset --soft` (changes stay staged) or `--mixed` (changes stay
   unstaged), after showing the exact plan and asking for confirmation. It
   refuses the root commit, merge commits and commits already on a
@@ -200,14 +200,14 @@ AI is an optional enhancement behind a provider interface
 (`src/ai/interfaces/provider.ts`), with OpenAI-compatible and Gemini
 implementations. Enable it in config (`"ai": { "enabled": true, "provider":
 "gemini" }` or `"openai-compatible"`, optional `model`/`baseUrl`) and put the
-key in the environment — `COMMITPILOT_AI_API_KEY`, `OPENAI_API_KEY` or
+key in the environment, `COMMITPILOT_AI_API_KEY`, `OPENAI_API_KEY` or
 `GEMINI_API_KEY`. Keys are never read from the config file.
 
 Guarantees: AI never executes Git commands, never commits, never receives
 detected secrets (context is a redacted summary plus a truncated, redacted
 diff excerpt with sensitive files removed), times out gracefully, and always
 falls back to the local deterministic generator on any failure. The tool
-works fully with AI disabled — that is the default.
+works fully with AI disabled, that is the default.
 
 ## Architecture
 
@@ -259,7 +259,7 @@ npm run typecheck
 
 ## Contributing
 
-Issues and pull requests are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md).
+Issues and pull requests are welcome, see [CONTRIBUTING.md](CONTRIBUTING.md).
 Please keep the invariants: never stage automatically, never commit without
 confirmation, never print secrets, never require AI.
 
@@ -270,10 +270,10 @@ confirmation, never print secrets, never require AI.
 3. **Security** ✅ configurable rules, ignore paths, broader patterns
 4. **History** ✅ frequency, scopes, per-author compliance, suggestions
 5. **AI** ✅ optional providers with redacted context and local fallback
-6. **Release** ✅ tests, docs, packaging — npm publishing is the remaining step
+6. **Release** ✅ tests, docs, packaging, npm publishing is the remaining step
 7. **Workflow expansion (0.3.0)** ✅ changelog, lint gate, atomic split,
    Git hooks, staged guards, .gitignore help, doctor, pt-BR descriptions
-8. **Workflow depth (next release)** ✅ commit body templates, monorepo
+8. **Workflow depth** ✅ commit body templates, monorepo
    scopes from workspace manifests, CODEOWNERS reviewer suggestions,
    guided undo
 
